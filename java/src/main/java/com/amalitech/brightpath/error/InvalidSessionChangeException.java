@@ -1,0 +1,20 @@
+package com.amalitech.brightpath.error;
+
+/**
+ * The session is not in a state that allows this change, for example rescheduling a session that
+ * already took place. History is never rewritten, so only scheduled sessions can be moved,
+ * completed, cancelled or removed.
+ */
+public class InvalidSessionChangeException extends DataAccessException {
+
+  private static final long serialVersionUID = 1L;
+
+  /**
+   * Creates the exception.
+   *
+   * @param message the change that was refused and why
+   */
+  public InvalidSessionChangeException(String message) {
+    super(message, null);
+  }
+}

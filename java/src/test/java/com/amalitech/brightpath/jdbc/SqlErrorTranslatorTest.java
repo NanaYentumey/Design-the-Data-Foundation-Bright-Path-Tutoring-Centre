@@ -1,0 +1,96 @@
+package com.amalitech.brightpath.jdbc;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.amalitech.brightpath.error.DataAccessException;
+import com.amalitech.brightpath.error.ReferentialIntegrityException;
+import com.amalitech.brightpath.error.SessionFullException;
+import com.amalitech.brightpath.error.TutorDoubleBookedException;
+import java.sql.SQLException;
+import org.junit.jupiter.api.Test;
+import org.postgresql.util.PSQLException;
+import org.postgresql.util.PSQLState;
+import org.postgresql.util.ServerErrorMessage;
+
+class SqlErrorTranslatorTest {
+
+  @Test
+  void doubleBookingRule_becomesTutorDoubleBooked() {
+    DataAccessException translated = translate(serverError("23P01", "tutor_not_double_booked"));
+
+    assertInstanceOf(TutorDoubleBookedException.class, translated);
+  }
+
+  @Test
+  void otherExclusionConstraint_staysGeneric() {
+    assertEquals(DataAccessException.class,
+        translate(serverError("23P01", "some_other_rule")).getClass());
+  }
+
+  @Test
+  void capacityRule_becomesSessionFull() {
+    assertInstanceOf(SessionFullException.class,
+        translate(serverError("23514", "session_within_capacity")));
+  }
+
+  @Test
+  void otherCheckConstraint_staysGeneric() {
+    assertEquals(DataAccessException.class,
+        translate(serverError("23514", "student_full_name_check")).getClass());
+  }
+
+  @Test
+  void foreignKeyViolation_becomesReferentialIntegrity() {
+    assertInstanceOf(ReferentialIntegrityException.class,
+        translate(serverError("23503", "student_guardian_id_fkey")));
+  }
+
+  @Test
+  void restrictForeignKey_becomesReferentialIntegrity() {
+    assertInstanceOf(ReferentialIntegrityException.class,
+        translate(serverError("23001", "student_rate_student_id_fkey")));
+  }
+
+  @Test
+  void restrictWithoutAConstraint_staysGeneric() {
+    assertEquals(DataAccessException.class,
+        translate(serverError("23001", null)).getClass());
+  }
+
+  @Test
+  void errorWithoutServerDetail_staysGeneric() {
+    PSQLException noDetail = new PSQLException("connection lost", PSQLState.CONNECTION_FAILURE);
+
+    assertEquals(DataAccessException.class, translate(noDetail).getClass());
+  }
+
+  @Test
+  void nonPostgresError_staysGenericAndKeepsItsCause() {
+    SQLException failure = new SQLException("driver problem", "23P01");
+
+    DataAccessException translated = translate(failure);
+
+    assertEquals(DataAccessException.class, translated.getClass());
+    assertSame(failure, translated.getCause());
+  }
+
+  @Test
+  void message_saysWhatWasBeingAttempted() {
+    DataAccessException translated = translate(new SQLException("boom"));
+
+    assertTrue(translated.getMessage().startsWith("Could not book a session: boom"));
+  }
+
+  private static DataAccessException translate(SQLException failure) {
+    return SqlErrorTranslator.translate(failure, "book a session");
+  }
+
+  private static PSQLException serverError(String sqlState, String constraint) {
+    String fields = "SERROR\0C" + sqlState + "\0Mrefused\0"
+        + (constraint == null ? "" : "n" + constraint + "\0");
+    return new PSQLException(new ServerErrorMessage(fields));
+  }
+}

@@ -1,0 +1,86 @@
+package com.amalitech.brightpath;
+
+import com.amalitech.brightpath.config.DatabaseSettings;
+import com.amalitech.brightpath.jdbc.TransactionRunner;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.List;
+import java.util.Map;
+import javax.sql.DataSource;
+
+/**
+ * The test database: a separate database, named by its own environment variables so tests can
+ * never touch the real one. Each test rebuilds it from the scripts in {@code db/}.
+ */
+public final class TestDatabase {
+
+  public static final int CENTRE_MANAGER = 1;
+  private static final Path SCRIPTS = Path.of("..", "db");
+  private static final List<String> BUILD_ORDER = List.of(
+      "01_schema.sql", "02_audit.sql", "03_seed.sql", "04_billing_statement.sql");
+  private static final DataSource DATA_SOURCE = settings().toDataSource();
+
+  private TestDatabase() {}
+
+  /** Drops and rebuilds the schema with the seed data. */
+  public static void reset() {
+    try (Connection connection = DATA_SOURCE.getConnection();
+        Statement statement = connection.createStatement()) {
+      for (String script : BUILD_ORDER) {
+        statement.execute(Files.readString(SCRIPTS.resolve(script)));
+      }
+    } catch (SQLException e) {
+      throw new IllegalStateException("Could not rebuild the test database", e);
+    } catch (IOException e) {
+      throw new UncheckedIOException("Could not read the database scripts", e);
+    }
+  }
+
+  /** Returns a transaction runner acting as the centre manager. */
+  public static TransactionRunner transactions() {
+    return new TransactionRunner(DATA_SOURCE, () -> CENTRE_MANAGER);
+  }
+
+  /** Returns the test data source. */
+  public static DataSource dataSource() {
+    return DATA_SOURCE;
+  }
+
+  /**
+   * Runs a query that returns one number, for checking what is stored.
+   *
+   * @param sql a fixed query written in the test; parameters are bound, never pasted in
+   * @param parameters values for the query's placeholders
+   * @return the number
+   */
+  public static long number(String sql, Object... parameters) {
+    try (Connection connection = DATA_SOURCE.getConnection();
+        PreparedStatement statement = connection.prepareStatement(sql)) {
+      for (int i = 0; i < parameters.length; i++) {
+        statement.setObject(i + 1, parameters[i]);
+      }
+      try (ResultSet rows = statement.executeQuery()) {
+        rows.next();
+        return rows.getLong(1);
+      }
+    } catch (SQLException e) {
+      throw new IllegalStateException("Test query failed: " + sql, e);
+    }
+  }
+
+  private static DatabaseSettings settings() {
+    Map<String, String> environment = System.getenv();
+    return DatabaseSettings.fromEnvironment(Map.of(
+        DatabaseSettings.URL_VARIABLE, environment.getOrDefault("BRIGHTPATH_TEST_DB_URL", ""),
+        DatabaseSettings.USER_VARIABLE, environment.getOrDefault("BRIGHTPATH_TEST_DB_USER", ""),
+        DatabaseSettings.PASSWORD_VARIABLE,
+        environment.getOrDefault("BRIGHTPATH_TEST_DB_PASSWORD", "")));
+  }
+}
