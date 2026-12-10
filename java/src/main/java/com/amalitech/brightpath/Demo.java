@@ -82,14 +82,21 @@ public final class Demo {
     say("Session 39: %s", existing);
     int studentId = existing.participants().getFirst().studentId();
     int otherStudentId = students.findAll().getLast().id();
+    showTheRule(existing.slot(), studentId, otherStudentId);
+    showOneToOneLifecycle(nextWeek(existing.slot()), studentId);
+    showGroupBookingMadeInError(existing.slot(), studentId, otherStudentId);
+  }
 
+  private void showTheRule(Slot takenSlot, int studentId, int otherStudentId) {
     attempt("Book the same tutor for another student at the same time (export session 40)",
-        () -> sessions.book(Booking.oneToOne(existing.slot(), otherStudentId)));
+        () -> sessions.book(Booking.oneToOne(takenSlot, otherStudentId)));
     attempt("Put two students into a one-to-one session",
-        () -> sessions.book(new Booking(nextWeek(existing.slot()), 1,
+        () -> sessions.book(new Booking(nextWeek(takenSlot), 1,
             List.of(studentId, otherStudentId))));
+  }
 
-    Session booked = sessions.book(Booking.oneToOne(nextWeek(existing.slot()), studentId));
+  private void showOneToOneLifecycle(Slot freeSlot, int studentId) {
+    Session booked = sessions.book(Booking.oneToOne(freeSlot, studentId));
     say("Booked: %s", booked);
     Session moved = sessions.reschedule(booked.id(), booked.slot().startsAt().plusDays(1));
     say("Rescheduled to a new session %d, which replaces %s", moved.id(),
@@ -98,8 +105,10 @@ public final class Demo {
     say("Attendance recorded: %s",
         sessions.recordAttendance(moved.id(), studentId, Attendance.CANCELLED).participants());
     say("Cancelled: %s", sessions.cancel(moved.id()).status());
+  }
 
-    Slot groupSlot = existing.slot().movedTo(existing.slot().startsAt().plusDays(GROUP_DAY));
+  private void showGroupBookingMadeInError(Slot takenSlot, int studentId, int otherStudentId) {
+    Slot groupSlot = takenSlot.movedTo(takenSlot.startsAt().plusDays(GROUP_DAY));
     Session group = sessions.book(
         new Booking(groupSlot, GROUP_OF_TWO, List.of(studentId, otherStudentId)));
     say("Booked a group session for two: %s", group.participants());
