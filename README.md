@@ -1,40 +1,141 @@
-# Bright Path Tutoring Centre: Data and Business Questions
+# Bright Path Tutoring Centre: Data Foundation
 
-Starter materials for the **Database Fundamentals** applied lab. Read the lab brief
-alongside these files; it explains the business and how your work is assessed.
-There is no starter code: you design and build the database from the brief.
+The data foundation for a one-to-one tutoring centre that is about to add group sessions:
+- a PostgreSQL database that answers the centre's questions
+- a rule that never lets a tutor be double-booked
+- full history of reschedules and rates, plus who changed what and when
+- a Java (JDBC) data-access layer on top
 
-## What you are given
+**Today is treated as 2025-02-28; "last month" is February 2025** (see `BUSINESS_QUESTIONS.md`).
 
-- `data/sessions.csv`, `data/rate_changes.csv`, `data/tutors.csv`: today's records.
-- `BUSINESS_QUESTIONS.md`: the questions your database and SQL must answer, and the
-  rule it must enforce. Your schema and queries are checked against it.
+## Where each deliverable is
 
-The files are exports from how the business keeps its records today. They are messy
-on purpose. Read them before you design anything: they show what goes wrong when the
-data lives this way.
+| Deliverable | File |
+|---|---|
+| Conceptual and logical ERD, ambiguity log | [`MODEL.md`](MODEL.md) §1–6 (committed alone, before any schema) |
+| Design rationale (3NF, group sessions, progress notes) | [`MODEL.md`](MODEL.md) §7–14 |
+| Schema (DDL) | [`db/01_schema.sql`](db/01_schema.sql), [`db/02_audit.sql`](db/02_audit.sql) |
+| Seed data | [`db/03_seed.sql`](db/03_seed.sql), generated from `data/` by [`db/generate_seed.py`](db/generate_seed.py) |
+| SQL answers to the business questions | [`sql/business_questions.sql`](sql/business_questions.sql) |
+| Proof the rule holds | [`sql/rule_checks.sql`](sql/rule_checks.sql), [`sql/demo_double_booking.sql`](sql/demo_double_booking.sql) |
+| Improvement beyond the brief | [`db/04_billing_statement.sql`](db/04_billing_statement.sql) (rationale in `MODEL.md` §13) |
+| Java data-access layer, demo and tests | [`java/`](java/) |
 
-## Setting up PostgreSQL
+The original starter files (`data/`, `BUSINESS_QUESTIONS.md`) are unchanged.
 
-The lab uses **PostgreSQL**. The quickest setup is Docker:
+## The rule: a tutor can never be booked for two students in the same slot
+
+Two parts, both enforced by the database:
+- **`tutor_not_double_booked`:** an exclusion constraint. A tutor's scheduled or completed
+  sessions may not overlap in time.
+- **`session_within_capacity`:** a trigger. A session never holds more students than its
+  capacity, so a one-to-one session cannot take a second student.
+
+The export's double booking (sessions 39 and 40, Mr Adjei, 2025-02-25 13:00) is why session 40 is
+not in the seed. `sql/demo_double_booking.sql` tries to insert it and is refused.
+
+## Setting up
+
+You need PostgreSQL 17 or later and `psql`. Run every command from the repository root.
+
+**Option A: PostgreSQL installed locally** (Windows paths shown).
+
+1. As the `postgres` superuser, create a role and two databases: one for the data, one for the
+   Java tests. Choose your own password in place of `change-me`.
+
+   ```powershell
+   $pgBin = "C:\Program Files\PostgreSQL\19\bin"
+   & "$pgBin\psql.exe" -U postgres -c "CREATE ROLE brightpath LOGIN PASSWORD 'change-me'"
+   & "$pgBin\createdb.exe" -U postgres -O brightpath brightpath
+   & "$pgBin\createdb.exe" -U postgres -O brightpath brightpath_test
+   ```
+
+2. Build and seed the database:
+
+   ```powershell
+   & "$pgBin\psql.exe" -U brightpath -d brightpath -v ON_ERROR_STOP=1 -f db/01_schema.sql -f db/02_audit.sql -f db/03_seed.sql -f db/04_billing_statement.sql
+   ```
+
+**Option B: Docker**, as in the original lab notes:
 
 ```bash
 docker run --name labdb -e POSTGRES_PASSWORD=lab -p 5432:5432 -d postgres:17
+psql -h localhost -U postgres -c "CREATE DATABASE brightpath" -c "CREATE DATABASE brightpath_test"
+psql -h localhost -U postgres -d brightpath -v ON_ERROR_STOP=1 -f db/01_schema.sql -f db/02_audit.sql -f db/03_seed.sql -f db/04_billing_statement.sql
 ```
 
-Then connect with any client (psql, IntelliJ's database tool, DBeaver) to
-`localhost:5432`, user `postgres`, password `lab`. Load the CSV files with your
-client's import tool or with `\copy` in psql.
+The scripts can be rerun at any time: `01_schema.sql` drops and recreates the `brightpath`
+schema, which resets everything to the seed.
 
-## What you hand in
+## Running the SQL
 
-See the lab brief for the full list. In short:
+```powershell
+& "$pgBin\psql.exe" -U brightpath -d brightpath -f sql/business_questions.sql
+& "$pgBin\psql.exe" -U brightpath -d brightpath -v ON_ERROR_STOP=1 -f sql/rule_checks.sql
+& "$pgBin\psql.exe" -U brightpath -d brightpath -f sql/demo_double_booking.sql
+```
 
-1. **MODEL.md**, committed before you write any schema: your draft ERD and your
-   ambiguity log. Your reviewer reads it, and when it was committed, in the live review.
-2. Your schema (DDL) and seed-data scripts. Your constraints must make a double-booked tutor impossible.
-3. Your SQL answers to every question in `BUSINESS_QUESTIONS.md`, each with a one-line note.
-4. A Java data-access layer over JDBC for two of your entities, with full create, read,
-   update and delete and a small runnable demo. Every query must use parameters: never
-   build SQL by pasting values into a string.
-5. Your design rationale and one improvement beyond the brief.
+- `business_questions.sql`: each query's comment states the result it should give.
+- `rule_checks.sql`: prints `PASS 1` to `PASS 12` and changes nothing (it rolls back).
+- `demo_double_booking.sql`: is meant to end in an error. That error is the database refusing the
+  double booking.
+
+Expected answers:
+
+| Question | Answer |
+|---|---|
+| 1. Sessions per tutor, February | Mr Adjei 13, Mr Tetteh 12, Ms Bonsu 7, Ms Owusu 0 |
+| 2. Revenue by subject, February | English 700.00, Science 620.00, French 440.00, Maths 340.00 GHS |
+| 3. Students slipping on attendance | Selorm Agbeko: 2 no-shows, 2 cancellations |
+| 4. Abena Osei's 19 Feb Science session | Booked 12 Feb → moved to 13 Feb → moved to 19 Feb; charged 60 (rate rose from 50 on 15 Feb) |
+| 5. Kojo Mensah's rate on 2025-02-10 | 60.00 |
+
+## Running the Java layer
+
+Needs JDK 21 and Maven. The layer reads its connection from environment variables, so no
+credentials are stored in the code. In PowerShell:
+
+```powershell
+$env:BRIGHTPATH_DB_URL = "jdbc:postgresql://localhost:5432/brightpath"
+$env:BRIGHTPATH_DB_USER = "brightpath"
+$env:BRIGHTPATH_DB_PASSWORD = "change-me"
+mvn -f java/pom.xml compile exec:java
+```
+
+The demo shows create, read, update and delete for students and sessions. It also shows these
+refusals:
+- a student named O'Brien stored safely
+- the export's double booking refused with `TutorDoubleBookedException`
+- a second student refused from a one-to-one session
+- a completed session that cannot be deleted
+
+It leaves no lasting change, so it can be run again.
+
+The tests rebuild a **separate** database before each test, chosen by their own variables so
+they can never touch the real data:
+
+```powershell
+$env:BRIGHTPATH_TEST_DB_URL = "jdbc:postgresql://localhost:5432/brightpath_test"
+$env:BRIGHTPATH_TEST_DB_USER = "brightpath"
+$env:BRIGHTPATH_TEST_DB_PASSWORD = "change-me"
+mvn -f java/pom.xml verify
+```
+
+That runs 66 tests. The coverage report is written to `java/target/site/jacoco/index.html`.
+
+### How the Java layer is built
+
+- **`StudentRepository` and `SessionRepository`** are interfaces. The JDBC classes behind them
+  take a `TransactionRunner` in their constructor.
+- **SQL is safe from injection.** Every statement is a fixed `PreparedStatement` with `?`
+  placeholders. No SQL is ever built from input.
+- **No leaks.** Every connection, statement and result set is closed by try-with-resources, also
+  on the error path. Callers get records (`Student`, `Session`), never a `ResultSet` or
+  `Connection`.
+- **One transaction per operation.** Booking a session and its students is all or nothing. Each
+  transaction tells the database which staff member is acting, for the audit trail.
+- **Database refusals become named exceptions** that keep the original error as their cause:
+  `TutorDoubleBookedException`, `SessionFullException`, `ReferentialIntegrityException`,
+  `RecordNotFoundException`, `InvalidSessionChangeException`.
+- **Session changes never rewrite history.** `reschedule` creates a new session linked to the
+  old. Only a scheduled session with nothing recorded can be deleted, as a booking made in error.
