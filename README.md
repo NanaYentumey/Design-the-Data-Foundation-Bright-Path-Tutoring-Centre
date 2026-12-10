@@ -8,6 +8,15 @@ The data foundation for a one-to-one tutoring centre that is about to add group 
 
 **Today is treated as 2025-02-28; "last month" is February 2025** (see `BUSINESS_QUESTIONS.md`).
 
+## Contents
+
+- [Where each deliverable is](#where-each-deliverable-is)
+- [The rule: a tutor can never be booked for two students in the same slot](#the-rule-a-tutor-can-never-be-booked-for-two-students-in-the-same-slot)
+- [Setting up](#setting-up)
+- [Running the SQL](#running-the-sql)
+- [Running the Java layer](#running-the-java-layer)
+  - [How the Java layer is built](#how-the-java-layer-is-built)
+
 ## Where each deliverable is
 
 | Deliverable | File |

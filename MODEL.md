@@ -5,6 +5,28 @@ and logical ERDs, and the ambiguity log. It was first committed on its own, befo
 written. The design rationale follows it (§7 onwards), and later refinements are visible in the
 commit history.
 
+## Contents
+
+**Data model** (committed before any schema)
+
+1. [What the current records show](#1-what-the-current-records-show)
+2. [Conceptual ERD](#2-conceptual-erd)
+3. [Logical ERD](#3-logical-erd)
+4. [The rule the database must enforce](#4-the-rule-the-database-must-enforce)
+5. [How the model answers the business questions](#5-how-the-model-answers-the-business-questions)
+6. [Ambiguity log](#6-ambiguity-log)
+
+**[Design rationale](#design-rationale)**
+
+7. [Key modelling decisions](#7-key-modelling-decisions)
+8. [Normalisation, table by table](#8-normalisation-table-by-table)
+9. [Referential actions](#9-referential-actions)
+10. [Why an exclusion constraint](#10-why-an-exclusion-constraint)
+11. [Taking on group sessions without a rebuild](#11-taking-on-group-sessions-without-a-rebuild)
+12. [Where the progress notes belong](#12-where-the-progress-notes-belong)
+13. [The improvement: a monthly statement for each family](#13-the-improvement-a-monthly-statement-for-each-family)
+14. [Open questions for the manager](#14-open-questions-for-the-manager)
+
 ## 1. What the current records show
 
 The three CSV exports are how the centre keeps its records today. Each problem below is evidence for
