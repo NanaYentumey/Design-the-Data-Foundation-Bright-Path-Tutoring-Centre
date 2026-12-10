@@ -1,6 +1,9 @@
 -- Bright Path Tutoring Centre: physical schema.
 -- Target: PostgreSQL 17 or later. Rerunnable: it drops and recreates the brightpath schema.
 -- Run order: 01_schema.sql, 02_audit.sql, 03_seed.sql, 04_billing_statement.sql.
+--
+-- Every function pins its search_path, so a caller cannot redirect the names it uses (for example
+-- to an empty look-alike table) and slip past a rule.
 
 DROP SCHEMA IF EXISTS brightpath CASCADE;
 CREATE SCHEMA brightpath;
@@ -71,15 +74,29 @@ CREATE TABLE student_rate (
     PRIMARY KEY (student_id, effective_from)
 );
 
--- Each rate as a date range [valid_from, valid_until). valid_until is NULL for the current rate.
--- The ranges of one student never overlap, so a session date matches exactly one row: joining
--- through this view cannot multiply rows before a SUM.
+-- Each rate with the dates it applies to: valid_during is [valid_from, valid_until), open-ended
+-- for the current rate. One student's periods never overlap, so "valid_during @> a date" matches
+-- exactly one row: joining through this view cannot multiply rows before a SUM.
 CREATE VIEW student_rate_period AS
 SELECT student_id,
        hourly_rate_ghs,
-       effective_from AS valid_from,
-       lead(effective_from) OVER (PARTITION BY student_id ORDER BY effective_from) AS valid_until
-FROM student_rate;
+       valid_from,
+       valid_until,
+       daterange(valid_from, valid_until) AS valid_during
+FROM (
+    SELECT student_id,
+           hourly_rate_ghs,
+           effective_from AS valid_from,
+           lead(effective_from) OVER (PARTITION BY student_id ORDER BY effective_from) AS valid_until
+    FROM student_rate
+) AS periods;
+
+-- The one billing rule, used by every query and view that prices a lesson: the hourly rate for
+-- the minutes taught, rounded to the pesewa per lesson.
+CREATE FUNCTION charge_for(hourly_rate_ghs numeric, minutes int) RETURNS numeric
+LANGUAGE sql IMMUTABLE AS $$
+    SELECT round(hourly_rate_ghs * minutes / 60.0, 2);
+$$;
 
 -- Sessions -------------------------------------------------------------------------------------
 
@@ -91,13 +108,15 @@ CREATE TABLE session (
     tutor_id            int          NOT NULL REFERENCES tutor ON DELETE RESTRICT,
     subject_id          int          NOT NULL REFERENCES subject ON DELETE RESTRICT,
     starts_at           timestamp(0) NOT NULL,
+    -- At most a working day (8 hours); anything longer is a typing mistake.
     duration_min        int          NOT NULL CHECK (duration_min BETWEEN 1 AND 480),
     capacity            int          NOT NULL DEFAULT 1 CHECK (capacity >= 1),
     status              text         NOT NULL DEFAULT 'SCHEDULED'
         CHECK (status IN ('SCHEDULED', 'COMPLETED', 'CANCELLED', 'RESCHEDULED')),
     -- The session this one replaces. UNIQUE: a session is replaced by at most one new session.
     rescheduled_from_id int          UNIQUE REFERENCES session ON DELETE RESTRICT,
-    CHECK (rescheduled_from_id <> session_id),
+    -- A reschedule always points back to an older session, so a chain can never loop.
+    CONSTRAINT reschedule_points_back CHECK (rescheduled_from_id < session_id),
 
     -- THE RULE, part 1: a tutor's sessions that occupy time may not overlap.
     -- Half-open ranges [start, end), so back-to-back sessions are allowed.
@@ -107,6 +126,23 @@ CREATE TABLE session (
         tsrange(starts_at, starts_at + duration_min * interval '1 minute') WITH &&
     ) WHERE (status IN ('SCHEDULED', 'COMPLETED'))
 );
+
+-- Every session in the reschedule chain that ends with the given session, oldest first.
+CREATE FUNCTION reschedule_chain(final_session_id int)
+RETURNS TABLE (step int, session_id int)
+LANGUAGE sql STABLE SET search_path = brightpath, pg_temp AS $$
+    WITH RECURSIVE chain AS (
+        SELECT s.session_id, s.rescheduled_from_id, 0 AS steps_back
+        FROM session s
+        WHERE s.session_id = final_session_id
+        UNION ALL
+        SELECT replaced.session_id, replaced.rescheduled_from_id, c.steps_back + 1
+        FROM chain c
+        JOIN session replaced ON replaced.session_id = c.rescheduled_from_id
+    )
+    SELECT (row_number() OVER (ORDER BY c.steps_back DESC))::int, c.session_id
+    FROM chain c;
+$$;
 
 -- CASCADE from session: a booking has no meaning without its session. Only a booking made in
 -- error is ever deleted, and the audit trigger records it. RESTRICT from student: a student with
@@ -124,9 +160,9 @@ CREATE INDEX session_participant_student_idx ON session_participant (student_id)
 -- THE RULE, part 2: a session never holds more students than its capacity. Without this, a second
 -- student added to a one-to-one session would book the tutor for two students in the same slot.
 -- Locking the session row makes concurrent bookings for the same session queue up, so two
--- transactions cannot both see a free place.
+-- transactions cannot both see a free place (under the default READ COMMITTED isolation).
 CREATE FUNCTION enforce_session_capacity() RETURNS trigger
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql SET search_path = brightpath, pg_temp AS $$
 DECLARE
     session_capacity int;
     booked_count     int;
@@ -157,7 +193,7 @@ CREATE TRIGGER session_participant_within_capacity
 
 -- The same rule seen from the other side: capacity cannot drop below the students already booked.
 CREATE FUNCTION refuse_capacity_below_bookings() RETURNS trigger
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql SET search_path = brightpath, pg_temp AS $$
 DECLARE
     booked_count int;
 BEGIN
@@ -179,6 +215,51 @@ $$;
 CREATE TRIGGER session_capacity_covers_bookings
     BEFORE UPDATE OF capacity ON session
     FOR EACH ROW EXECUTE FUNCTION refuse_capacity_below_bookings();
+
+-- Every booking must have a rate in force on its session date. Without one, the lesson would
+-- drop silently out of revenue and out of the family's statement.
+CREATE FUNCTION refuse_booking_without_rate() RETURNS trigger
+LANGUAGE plpgsql SET search_path = brightpath, pg_temp AS $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM session se
+        JOIN student_rate r ON r.student_id = NEW.student_id
+        WHERE se.session_id = NEW.session_id
+          AND r.effective_from <= se.starts_at::date
+    ) THEN
+        RAISE EXCEPTION 'Student % has no hourly rate in force on the date of session %; record a rate first',
+            NEW.student_id, NEW.session_id
+            USING ERRCODE = 'check_violation', CONSTRAINT = 'booking_has_rate',
+                  TABLE = 'session_participant';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER session_participant_has_rate
+    BEFORE INSERT OR UPDATE OF session_id, student_id ON session_participant
+    FOR EACH ROW EXECUTE FUNCTION refuse_booking_without_rate();
+
+-- Who pays is fixed once a student has bookings: the statements join each student to their
+-- guardian, so moving a booked student to another guardian would rewrite past bills.
+CREATE FUNCTION refuse_guardian_change_once_booked() RETURNS trigger
+LANGUAGE plpgsql SET search_path = brightpath, pg_temp AS $$
+BEGIN
+    IF NEW.guardian_id IS DISTINCT FROM OLD.guardian_id
+       AND EXISTS (SELECT 1 FROM session_participant WHERE student_id = OLD.student_id) THEN
+        RAISE EXCEPTION 'Student % already has bookings billed to guardian %; changing who pays would rewrite past statements',
+            OLD.student_id, OLD.guardian_id
+            USING ERRCODE = 'check_violation', CONSTRAINT = 'student_guardian_fixed_once_booked',
+                  TABLE = 'student';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER student_guardian_fixed_once_booked
+    BEFORE UPDATE OF guardian_id ON student
+    FOR EACH ROW EXECUTE FUNCTION refuse_guardian_change_once_booked();
 
 -- Progress notes -------------------------------------------------------------------------------
 

@@ -33,7 +33,7 @@ WITH statement_line AS (
            rate.hourly_rate_ghs                          AS rate_ghs,
            CASE
                WHEN se.status = 'COMPLETED' AND sp.attendance = 'ATTENDED'
-                   THEN (rate.hourly_rate_ghs * se.duration_min / 60.0)::numeric(10, 2)
+                   THEN charge_for(rate.hourly_rate_ghs, se.duration_min)
                ELSE 0.00
            END                                           AS amount_ghs
     FROM session se
@@ -44,8 +44,7 @@ WITH statement_line AS (
     JOIN tutor t ON t.tutor_id = se.tutor_id
     JOIN student_rate_period rate
       ON rate.student_id = sp.student_id
-     AND se.starts_at::date >= rate.valid_from
-     AND (rate.valid_until IS NULL OR se.starts_at::date < rate.valid_until)
+     AND rate.valid_during @> se.starts_at::date
     WHERE se.status <> 'RESCHEDULED'
 )
 SELECT statement_line.*,

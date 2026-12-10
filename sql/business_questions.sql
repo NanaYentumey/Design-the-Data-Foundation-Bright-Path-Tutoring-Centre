@@ -13,7 +13,7 @@ SET search_path = brightpath, public;
 WITH period AS (
     SELECT DATE '2025-02-01' AS starts_on, DATE '2025-03-01' AS ends_before
 )
-SELECT t.display_name           AS tutor,
+SELECT t.display_name              AS tutor,
        count(delivered.session_id) AS sessions_delivered
 FROM tutor t
 CROSS JOIN period p
@@ -30,16 +30,17 @@ GROUP BY t.tutor_id, t.display_name
 ORDER BY sessions_delivered DESC, tutor;
 
 -- Q2. Totals February revenue by subject: each attended student in a completed session, charged
---     at the rate in force on the session date, for the session's length.
---     One row per attended student before the SUM; the rate view matches exactly one rate per
---     date, so nothing is counted twice.
+--     at the rate in force on the session date for the session's length (charge_for rounds each
+--     lesson, exactly as the family statements do, so the two always agree).
+--     One row per attended student before the SUM; each date matches exactly one rate period,
+--     so nothing is counted twice.
 --     Expected: English 700.00, Science 620.00, French 440.00, Maths 340.00.
 WITH period AS (
     SELECT DATE '2025-02-01' AS starts_on, DATE '2025-03-01' AS ends_before
 ),
-billed_attendance AS (
+billed_lesson AS (
     SELECT se.subject_id,
-           rate.hourly_rate_ghs * se.duration_min / 60.0 AS amount_ghs
+           charge_for(rate.hourly_rate_ghs, se.duration_min) AS amount_ghs
     FROM session se
     CROSS JOIN period p
     JOIN session_participant sp
@@ -47,16 +48,15 @@ billed_attendance AS (
      AND sp.attendance = 'ATTENDED'
     JOIN student_rate_period rate
       ON rate.student_id = sp.student_id
-     AND se.starts_at::date >= rate.valid_from
-     AND (rate.valid_until IS NULL OR se.starts_at::date < rate.valid_until)
+     AND rate.valid_during @> se.starts_at::date
     WHERE se.status = 'COMPLETED'
       AND se.starts_at >= p.starts_on
       AND se.starts_at < p.ends_before
 )
-SELECT su.name                          AS subject,
-       sum(b.amount_ghs)::numeric(10, 2) AS revenue_ghs,
-       count(*)                         AS billed_sessions
-FROM billed_attendance b
+SELECT su.name           AS subject,
+       sum(b.amount_ghs) AS revenue_ghs,
+       count(*)          AS billed_lessons
+FROM billed_lesson b
 JOIN subject su ON su.subject_id = b.subject_id
 GROUP BY su.subject_id, su.name
 ORDER BY revenue_ghs DESC, subject;
@@ -67,10 +67,10 @@ ORDER BY revenue_ghs DESC, subject;
 WITH period AS (
     SELECT DATE '2025-02-01' AS starts_on, DATE '2025-03-01' AS ends_before
 )
-SELECT st.full_name                                     AS student,
+SELECT st.full_name                                        AS student,
        count(*) FILTER (WHERE sp.attendance = 'NO_SHOW')   AS no_shows,
        count(*) FILTER (WHERE sp.attendance = 'CANCELLED') AS cancellations,
-       count(*)                                         AS missed_total
+       count(*)                                            AS missed_total
 FROM session_participant sp
 JOIN session se ON se.session_id = sp.session_id
 JOIN student st ON st.student_id = sp.student_id
@@ -83,14 +83,14 @@ HAVING count(*) >= 2
 ORDER BY missed_total DESC, student;
 
 -- Q4. Rebuilds the full history of Abena Osei's Science session that took place on 2025-02-19:
---     walks back through every session it replaced, oldest first, with the rate in force on each
---     date and the amount charged for the one that took place.
+--     every session it replaced, oldest first, with the rate in force on each date and the
+--     amount charged for the one that took place.
 --     Expected: 36 (12 Feb 18:00, RESCHEDULED, rate 50) -> 37 (13 Feb 18:00, RESCHEDULED, 50)
 --               -> 38 (19 Feb 18:00, COMPLETED, 60, charged 60.00). Mr Tetteh throughout.
 --     The rate rose from 50 to 60 on 15 Feb, between the first booking and the lesson: that is
 --     why the bill shows 60.
-WITH RECURSIVE chain AS (
-    SELECT se.session_id, se.rescheduled_from_id, 0 AS steps_back
+WITH disputed_session AS (
+    SELECT se.session_id, sp.student_id
     FROM session se
     JOIN session_participant sp ON sp.session_id = se.session_id
     JOIN student st ON st.student_id = sp.student_id
@@ -99,46 +99,56 @@ WITH RECURSIVE chain AS (
       AND su.name = 'Science'
       AND se.starts_at::date = DATE '2025-02-19'
       AND se.status = 'COMPLETED'
-    UNION ALL
-    SELECT replaced.session_id, replaced.rescheduled_from_id, c.steps_back + 1
-    FROM chain c
-    JOIN session replaced ON replaced.session_id = c.rescheduled_from_id
 )
-SELECT row_number() OVER (ORDER BY c.steps_back DESC) AS step,
+SELECT chain.step,
        se.session_id,
        se.starts_at,
        se.status,
-       t.display_name                                  AS tutor,
+       t.display_name       AS tutor,
        sp.attendance,
-       rate.hourly_rate_ghs                            AS rate_in_force_ghs,
+       rate.hourly_rate_ghs AS rate_in_force_ghs,
        CASE WHEN se.status = 'COMPLETED' AND sp.attendance = 'ATTENDED'
-            THEN (rate.hourly_rate_ghs * se.duration_min / 60.0)::numeric(10, 2)
-       END                                             AS charged_ghs
-FROM chain c
-JOIN session se ON se.session_id = c.session_id
+            THEN charge_for(rate.hourly_rate_ghs, se.duration_min)
+       END                  AS charged_ghs
+FROM disputed_session d
+CROSS JOIN LATERAL reschedule_chain(d.session_id) AS chain
+JOIN session se ON se.session_id = chain.session_id
 JOIN tutor t ON t.tutor_id = se.tutor_id
-JOIN session_participant sp ON sp.session_id = se.session_id
-JOIN student st ON st.student_id = sp.student_id AND st.full_name = 'Abena Osei'
+JOIN session_participant sp
+  ON sp.session_id = se.session_id
+ AND sp.student_id = d.student_id
 JOIN student_rate_period rate
   ON rate.student_id = sp.student_id
- AND se.starts_at::date >= rate.valid_from
- AND (rate.valid_until IS NULL OR se.starts_at::date < rate.valid_until)
-ORDER BY step;
+ AND rate.valid_during @> se.starts_at::date
+ORDER BY chain.step;
 
--- Q4 (audit). Lists every recorded change to the sessions in that chain: who made it and when.
+-- Q4 (audit). Lists every recorded change to the sessions in that same chain: who and when.
 --     The seeded rows show the initial load; every later reschedule, cancellation or attendance
 --     change made through the application appears here with the staff member's id.
+WITH disputed_session AS (
+    SELECT se.session_id
+    FROM session se
+    JOIN session_participant sp ON sp.session_id = se.session_id
+    JOIN student st ON st.student_id = sp.student_id
+    JOIN subject su ON su.subject_id = se.subject_id
+    WHERE st.full_name = 'Abena Osei'
+      AND su.name = 'Science'
+      AND se.starts_at::date = DATE '2025-02-19'
+      AND se.status = 'COMPLETED'
+)
 SELECT cr.changed_at,
        cr.changed_by,
        cr.table_name,
        cr.action,
-       cr.old_values ->> 'status'     AS status_before,
-       cr.new_values ->> 'status'     AS status_after,
-       cr.old_values ->> 'starts_at'  AS starts_before,
-       cr.new_values ->> 'starts_at'  AS starts_after
-FROM change_record cr
-WHERE cr.table_name = 'session'
-  AND (cr.row_key ->> 'session_id')::int IN (36, 37, 38)
+       cr.row_key,
+       cr.old_values ->> 'status'    AS status_before,
+       cr.new_values ->> 'status'    AS status_after,
+       cr.new_values ->> 'starts_at' AS starts_at
+FROM disputed_session d
+CROSS JOIN LATERAL reschedule_chain(d.session_id) AS chain
+JOIN change_record cr
+  ON cr.table_name IN ('session', 'session_participant')
+ AND (cr.row_key ->> 'session_id')::int = chain.session_id
 ORDER BY cr.changed_at, cr.change_id;
 
 -- Q5. Finds a student's hourly rate on a given date: the rate whose period contains the date.
@@ -156,5 +166,4 @@ FROM asked a
 JOIN student st ON st.full_name = a.student_name
 JOIN student_rate_period rate
   ON rate.student_id = st.student_id
- AND a.on_date >= rate.valid_from
- AND (rate.valid_until IS NULL OR a.on_date < rate.valid_until);
+ AND rate.valid_during @> a.on_date;

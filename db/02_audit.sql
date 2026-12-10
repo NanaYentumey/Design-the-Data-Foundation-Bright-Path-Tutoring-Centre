@@ -8,6 +8,8 @@
 
 SET search_path = brightpath, public;
 
+-- No index beyond the primary key: the audit trail is read rarely (disputes), and at this size
+-- no query would measurably benefit.
 CREATE TABLE change_record (
     change_id  bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     table_name text        NOT NULL,
@@ -19,12 +21,9 @@ CREATE TABLE change_record (
     changed_at timestamptz NOT NULL DEFAULT now()
 );
 
--- Q4-style lookups: "every change to session 38".
-CREATE INDEX change_record_row_key_idx ON change_record USING gin (row_key);
-
 -- Returns "staff:<id>" when the application named a real staff member, otherwise "db:<user>".
 CREATE FUNCTION current_actor() RETURNS text
-LANGUAGE plpgsql STABLE AS $$
+LANGUAGE plpgsql STABLE SET search_path = brightpath, pg_temp AS $$
 DECLARE
     staff_setting text := nullif(current_setting('brightpath.staff_id', true), '');
 BEGIN
@@ -41,7 +40,7 @@ $$;
 
 -- Trigger arguments name the key columns of the audited table.
 CREATE FUNCTION record_change() RETURNS trigger
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql SET search_path = brightpath, pg_temp AS $$
 DECLARE
     old_row    jsonb := CASE WHEN TG_OP IN ('UPDATE', 'DELETE') THEN to_jsonb(OLD) END;
     new_row    jsonb := CASE WHEN TG_OP IN ('INSERT', 'UPDATE') THEN to_jsonb(NEW) END;
@@ -69,9 +68,14 @@ CREATE TRIGGER session_participant_changes
     AFTER INSERT OR UPDATE OR DELETE ON session_participant
     FOR EACH ROW EXECUTE FUNCTION record_change('session_id', 'student_id');
 
+-- Students too: a name or guardian change must be traceable when a family queries a bill.
+CREATE TRIGGER student_changes
+    AFTER INSERT OR UPDATE OR DELETE ON student
+    FOR EACH ROW EXECUTE FUNCTION record_change('student_id');
+
 -- History tables are append-only: a rate correction or an audit entry is a new row, never an edit.
 CREATE FUNCTION refuse_history_change() RETURNS trigger
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql SET search_path = brightpath, pg_temp AS $$
 BEGIN
     RAISE EXCEPTION '% is append-only history: add a new row instead of changing or removing one',
         TG_TABLE_NAME

@@ -56,7 +56,7 @@ END $$;
 -- 4. A different tutor at the same time is fine.
 DO $$
 BEGIN
-    PERFORM pg_temp.book('Ms Owusu', 'Kojo Mensah', '2025-02-25 13:00');
+    PERFORM pg_temp.book('Ms Owusu', 'Esi Quaye', '2025-02-25 13:00');
     RAISE NOTICE 'PASS 4: another tutor in the same slot is accepted';
 END $$;
 
@@ -157,6 +157,7 @@ BEGIN
     UPDATE session SET duration_min = 45 WHERE session_id = 41;
     RAISE EXCEPTION 'FAIL 11: a change by an unknown staff member was accepted';
 EXCEPTION WHEN foreign_key_violation THEN
+    PERFORM set_config('brightpath.staff_id', '', true);
     RAISE NOTICE 'PASS 11: an unknown staff member cannot make changes';
 END $$;
 
@@ -169,6 +170,41 @@ BEGIN
     RAISE EXCEPTION 'FAIL 12: session 37 was rescheduled twice';
 EXCEPTION WHEN unique_violation THEN
     RAISE NOTICE 'PASS 12: a session is rescheduled into at most one new session';
+END $$;
+
+-- 13. A reschedule must point back to an older session, so a chain can never loop.
+DO $$
+BEGIN
+    UPDATE session SET rescheduled_from_id = 38 WHERE session_id = 36;
+    RAISE EXCEPTION 'FAIL 13: a reschedule chain was turned into a loop';
+EXCEPTION WHEN check_violation THEN
+    RAISE NOTICE 'PASS 13: a reschedule chain cannot loop';
+END $$;
+
+-- 14. A student with no rate in force cannot be booked, so no lesson drops out of revenue.
+DO $$
+DECLARE
+    new_student int;
+BEGIN
+    INSERT INTO student (full_name, guardian_id)
+    SELECT 'No Rate Yet', guardian_id FROM guardian WHERE full_name = 'Mrs Osei'
+    RETURNING student_id INTO new_student;
+    BEGIN
+        PERFORM pg_temp.book('Ms Owusu', 'No Rate Yet', '2025-03-05 15:00');
+        RAISE EXCEPTION 'FAIL 14: a student with no rate was booked';
+    EXCEPTION WHEN check_violation THEN
+        RAISE NOTICE 'PASS 14: a student needs a rate before they can be booked';
+    END;
+END $$;
+
+-- 15. Who pays is fixed once a student has bookings; past statements cannot be rewritten.
+DO $$
+BEGIN
+    UPDATE student SET guardian_id = (SELECT guardian_id FROM guardian WHERE full_name = 'Mr Agbeko')
+    WHERE full_name = 'Abena Osei';
+    RAISE EXCEPTION 'FAIL 15: a booked student was moved to another guardian';
+EXCEPTION WHEN check_violation THEN
+    RAISE NOTICE 'PASS 15: a booked student keeps the guardian their bills went to';
 END $$;
 
 ROLLBACK;
