@@ -71,6 +71,16 @@ CREATE TABLE student_rate (
     PRIMARY KEY (student_id, effective_from)
 );
 
+-- Each rate as a date range [valid_from, valid_until). valid_until is NULL for the current rate.
+-- The ranges of one student never overlap, so a session date matches exactly one row: joining
+-- through this view cannot multiply rows before a SUM.
+CREATE VIEW student_rate_period AS
+SELECT student_id,
+       hourly_rate_ghs,
+       effective_from AS valid_from,
+       lead(effective_from) OVER (PARTITION BY student_id ORDER BY effective_from) AS valid_until
+FROM student_rate;
+
 -- Sessions -------------------------------------------------------------------------------------
 
 -- BY DEFAULT (not ALWAYS) so the seed can keep the export's session numbers for traceability.
