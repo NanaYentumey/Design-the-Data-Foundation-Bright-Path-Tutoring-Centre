@@ -15,7 +15,7 @@ The data foundation for a one-to-one tutoring centre that is about to add group 
 | Conceptual and logical ERD, ambiguity log | [`MODEL.md`](MODEL.md) §1–6 (committed alone, before any schema) |
 | Design rationale (3NF, group sessions, progress notes) | [`MODEL.md`](MODEL.md) §7–14 |
 | Schema (DDL) | [`db/01_schema.sql`](db/01_schema.sql), [`db/02_audit.sql`](db/02_audit.sql) |
-| Seed data | [`db/03_seed.sql`](db/03_seed.sql), generated from `data/` by [`db/generate_seed.py`](db/generate_seed.py) |
+| Seed data | [`db/03_seed.sql`](db/03_seed.sql): the CSV exports, cleaned, with self-checks |
 | SQL answers to the business questions | [`sql/business_questions.sql`](sql/business_questions.sql) |
 | Proof the rule holds | [`sql/rule_checks.sql`](sql/rule_checks.sql), [`sql/demo_double_booking.sql`](sql/demo_double_booking.sql) |
 | Improvement beyond the brief | [`db/04_billing_statement.sql`](db/04_billing_statement.sql) (rationale in `MODEL.md` §13) |
@@ -76,7 +76,7 @@ schema, which resets everything to the seed.
 ```
 
 - `business_questions.sql`: each query's comment states the result it should give.
-- `rule_checks.sql`: prints `PASS 1` to `PASS 12` and changes nothing (it rolls back).
+- `rule_checks.sql`: prints 18 `PASS` lines (checks 1 to 15) and changes nothing (it rolls back).
 - `demo_double_booking.sql`: is meant to end in an error. That error is the database refusing the
   double booking.
 
@@ -109,7 +109,8 @@ refusals:
 - a second student refused from a one-to-one session
 - a completed session that cannot be deleted
 
-It leaves no lasting change, so it can be run again.
+It can be run again and again: its sessions end cancelled, rescheduled or removed, which frees the
+tutor's time. Each run adds two sessions to the history (one rescheduled, one cancelled).
 
 The tests rebuild a **separate** database before each test, chosen by their own variables so
 they can never touch the real data:
@@ -121,7 +122,8 @@ $env:BRIGHTPATH_TEST_DB_PASSWORD = "change-me"
 mvn -f java/pom.xml verify
 ```
 
-That runs 66 tests. The coverage report is written to `java/target/site/jacoco/index.html`.
+That runs 103 tests, including the demo itself. The coverage report is written to
+`java/target/site/jacoco/index.html`.
 
 ### How the Java layer is built
 
@@ -137,5 +139,7 @@ That runs 66 tests. The coverage report is written to `java/target/site/jacoco/i
 - **Database refusals become named exceptions** that keep the original error as their cause:
   `TutorDoubleBookedException`, `SessionFullException`, `ReferentialIntegrityException`,
   `RecordNotFoundException`, `InvalidSessionChangeException`.
-- **Session changes never rewrite history.** `reschedule` creates a new session linked to the
-  old. Only a scheduled session with nothing recorded can be deleted, as a booking made in error.
+- **Session changes never rewrite history.** `Session` itself decides which changes are allowed,
+  so those rules are tested without a database. `reschedule` creates a new session linked to the
+  old. Only a scheduled, untouched session that replaced nothing can be deleted, as a booking
+  made in error.

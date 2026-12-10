@@ -1,8 +1,9 @@
 # Bright Path Tutoring Centre: Data Model
 
 This file holds the data model for the centre: what the current records get wrong, the conceptual
-and logical ERDs, and the ambiguity log. It was committed on its own, before any schema was written.
-The design rationale will be added below it later.
+and logical ERDs, and the ambiguity log. It was first committed on its own, before any schema was
+written. The design rationale follows it (§7 onwards), and later refinements are visible in the
+commit history.
 
 ## 1. What the current records show
 
@@ -24,24 +25,22 @@ a modelling decision.
 
 ## 2. Conceptual ERD
 
-Entities and relationships only. Crow's foot notation: `||` exactly one, `o|` zero or one,
-`|{` one or more, `o{` zero or more.
+The business's things and how they relate, as the centre would describe them: no attributes, no
+link tables. Crow's foot notation: `||` exactly one, `o|` zero or one, `|{` one or more,
+`o{` zero or more. The many-to-many relationships here become link tables in the logical ERD.
 
 ```mermaid
 erDiagram
     GUARDIAN ||--|{ STUDENT : "is billed for"
-    STUDENT ||--|{ STUDENT_RATE : "is charged at"
-    STAFF ||--o{ STUDENT_RATE : "records"
-    TUTOR ||--o{ TUTOR_SUBJECT : "specialises in"
-    SUBJECT ||--o{ TUTOR_SUBJECT : "is taught by"
+    STUDENT ||--|{ RATE : "is charged at"
+    STAFF ||--o{ RATE : "records"
+    TUTOR }o--o{ SUBJECT : "specialises in"
     TUTOR ||--o{ SESSION : "teaches"
     SUBJECT ||--o{ SESSION : "is the topic of"
-    SESSION ||--|{ SESSION_PARTICIPANT : "is booked for"
-    STUDENT ||--o{ SESSION_PARTICIPANT : "takes part in"
+    STUDENT }|--o{ SESSION : "takes part in"
     SESSION |o--o| SESSION : "is rescheduled as"
-    SESSION_PARTICIPANT ||--o| PROGRESS_NOTE : "is described by"
-    STAFF ||--o{ CHANGE_RECORD : "makes"
-    SESSION ||--o{ CHANGE_RECORD : "has history in"
+    STUDENT ||--o{ PROGRESS_NOTE : "is described in"
+    SESSION ||--o{ PROGRESS_NOTE : "is followed by"
 ```
 
 In words:
@@ -49,13 +48,17 @@ In words:
 - A **guardian** is billed for one or more **students**. Each student has exactly one billing guardian.
 - A **student** has a history of **rates**. Each rate is recorded by a member of **staff** and starts
   on a date.
-- A **tutor** teaches **sessions** in a **subject**, and lists the subjects they specialise in.
-- A **session** has one or more **participants**. One-to-one sessions have one, and the coming group
-  sessions will have several. Attendance is recorded per participant.
+- A **tutor** specialises in any number of **subjects**, and a subject can have any number of
+  specialist tutors (many-to-many).
+- A **tutor** teaches **sessions**, each in one **subject**.
+- A **session** has one or more **students**, and a student takes part in any number of sessions
+  (many-to-many). One-to-one sessions have one student; the coming group sessions will have
+  several. Whether each student attended belongs to that pairing, not to the session or the student.
 - A session can be **rescheduled as** at most one new session. The chain of reschedules is the
   session's history.
-- Each participant in a session may have one **progress note**.
-- Every change to a session or a booking is kept as a **change record**: who, when, before and after.
+- A **progress note** is written about one student after one session.
+- Who changed a session, a booking or a student, and when, is kept in an audit trail. It is a log
+  of changes to the things above, not a thing the business deals with, so it is not drawn here.
 
 ## 3. Logical ERD
 
@@ -144,18 +147,19 @@ erDiagram
     STUDENT ||--o{ SESSION_PARTICIPANT : "takes part in"
     SESSION |o--o| SESSION : "is rescheduled as"
     SESSION_PARTICIPANT ||--o| PROGRESS_NOTE : "is described by"
-    STAFF ||--o{ CHANGE_RECORD : "makes"
-    SESSION ||--o{ CHANGE_RECORD : "has history in"
 ```
 
 Notes on the logical model:
 
-- `CHANGE_RECORD.changed_by` is text, not a foreign key. A change made outside the application, for
-  example by a DBA in psql, must still be recorded, and then the database user is the best "who"
-  available.
-- "One or more participants per session" and "one or more rates per student" are minimums the
-  database cannot enforce with keys alone. The application creates a session and its participants
-  together, and the seed checks that every billable session has a rate.
+- The two many-to-many relationships of the conceptual model are resolved into link tables:
+  `TUTOR_SUBJECT`, and `SESSION_PARTICIPANT`, which also carries each student's attendance.
+- `CHANGE_RECORD` has no relationship lines on purpose. `changed_by` is text, not a foreign key:
+  a change made outside the application, for example by a DBA in psql, must still be recorded,
+  and then the database user is the best "who" available. `row_key` names the changed row of any
+  audited table, so it cannot be a foreign key to one table either.
+- "One or more participants per session" and "one or more rates per student" are minimums keys
+  alone cannot enforce. The application creates a session and its participants together, and a
+  trigger refuses to book any student who has no rate in force on the session date.
 
 ## 4. The rule the database must enforce
 
@@ -210,6 +214,11 @@ Notes on the logical model:
 | Progress notes | One note per student per session, kept apart from the session itself | Notes describe one student in one session. In a group session each student gets their own. Where they are stored is argued in the rationale |
 | Deleting records | History is never deleted. Students and tutors are deactivated instead. Only a booking made in error, before it happens, can be removed, and the removal is recorded | Disputes and audit depend on history surviving |
 | Group sessions are coming | A participant table from day one. A one-to-one session is a session with capacity 1 | The change arrives without rebuilding the session table |
+| Can a student be booked into two sessions at the same time? | Not enforced | The brief's rule is about tutors. The data has no such clash. A student-side overlap rule could be added later the same way, but it would need the session time on each booking |
+| Can a student's billing guardian change? | Freely until the student has bookings, then not at all | Statements join each student to their guardian, so moving a booked student would move past lessons onto another family's bill. A real change of payer would need guardian history, which the brief does not ask for |
+| Can a student be booked before they have a rate? | No | A lesson with no rate in force would drop silently out of revenue and the family's statement |
+| When can attendance be recorded? | Before a session: booked or cancelled only. After it: attended, no-show or cancelled. Never on a cancelled or rescheduled session | Attendance must describe something that could have happened. Corrections after a session are allowed and audited |
+| Can a session that replaced another be removed as a booking in error? | No; cancel it instead | Removing it would leave the old session marked RESCHEDULED with nothing after it, breaking the history |
 
 ---
 
@@ -238,8 +247,17 @@ in `db/`, `sql/` and `java/`.
    sessions.
 5. **Who and when** comes from the application. It names the acting staff member at the start of
    each transaction (`set_config('brightpath.staff_id', ?, true)`), and triggers write a
-   `change_record` with the before and after values. A change made outside the application is
-   still recorded, under the database user.
+   `change_record` with the before and after values for sessions, bookings and students. A change
+   made outside the application is still recorded, under the database user.
+6. **Rules that protect the bills live in the database too.** A booking needs a rate in force on
+   its date (`booking_has_rate`), a booked student's guardian cannot change
+   (`student_guardian_fixed_once_booked`), and a reschedule can only point back to an older
+   session (`reschedule_points_back`), so a chain can never loop. Every database function pins its
+   `search_path`, so no caller can point it at a look-alike table to get round a rule.
+7. **The rules for changing a session live on `Session` in Java,** next to its data: only a
+   scheduled session can be moved, completed, cancelled or removed, and attendance must describe
+   something that could have happened. The repository locks the session row first, so the check
+   and the change cannot be separated by another transaction.
 
 ## 8. Normalisation, table by table
 
@@ -285,8 +303,10 @@ nothing but the key.
 - It applies only to SCHEDULED and COMPLETED sessions, so cancelling or rescheduling frees the
   slot (`sql/rule_checks.sql` check 7).
 - The capacity trigger locks the session row before counting, so two concurrent bookings for the
-  last place queue up instead of both succeeding.
-- Proof: `sql/rule_checks.sql` (15 checks) and `sql/demo_double_booking.sql`.
+  last place queue up instead of both succeeding. This relies on PostgreSQL's default READ
+  COMMITTED isolation, which the application uses: the second booking's count then sees the
+  first one's committed row.
+- Proof: `sql/rule_checks.sql` (18 checks) and `sql/demo_double_booking.sql`.
 
 ## 11. Taking on group sessions without a rebuild
 
