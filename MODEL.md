@@ -210,3 +210,152 @@ Notes on the logical model:
 | Progress notes | One note per student per session, kept apart from the session itself | Notes describe one student in one session. In a group session each student gets their own. Where they are stored is argued in the rationale |
 | Deleting records | History is never deleted. Students and tutors are deactivated instead. Only a booking made in error, before it happens, can be removed, and the removal is recorded | Disputes and audit depend on history surviving |
 | Group sessions are coming | A participant table from day one. A one-to-one session is a session with capacity 1 | The change arrives without rebuilding the session table |
+
+---
+
+# Design rationale
+
+Written after the schema was built, to explain the choices behind it. The files referred to are
+in `db/`, `sql/` and `java/`.
+
+## 7. Key modelling decisions
+
+1. **The rule lives in the database, in two parts.** An exclusion constraint
+   (`tutor_not_double_booked`) refuses any two time-occupying sessions of one tutor whose times
+   overlap. A capacity trigger (`session_within_capacity`) refuses more students than a session
+   has places. The second part is needed because of the participant table: without it, adding a
+   second student to a one-to-one session would book the tutor for two students in one slot, and
+   the overlap rule would never see it.
+2. **History is a chain of rows, never an edit.** A reschedule inserts a new session pointing at
+   the one it replaces. A rate change inserts a new rate row. `student_rate` and `change_record`
+   refuse UPDATE and DELETE, so a past bill can always be rebuilt exactly.
+3. **The rate charged is derived, not stored.** `student_rate_period` turns the rate history into
+   non-overlapping date ranges. Every query joins a session date to exactly one range. That gives
+   the right historical rate (Kojo's 60 on 10 Feb, not the export's 70) and stops joins
+   multiplying rows before a SUM.
+4. **Session facts and student facts are stored apart.** Session status is the tutor's side.
+   Attendance is each student's side. This is what lets one table hold both one-to-one and group
+   sessions.
+5. **Who and when** comes from the application. It names the acting staff member at the start of
+   each transaction (`set_config('brightpath.staff_id', ?, true)`), and triggers write a
+   `change_record` with the before and after values. A change made outside the application is
+   still recorded, under the database user.
+
+## 8. Normalisation, table by table
+
+Each table is in third normal form: every non-key column depends on the key, the whole key, and
+nothing but the key.
+
+| Table | Key | Why no partial or transitive dependency remains |
+|---|---|---|
+| `staff` | `staff_id` | Single-column key, so no partial dependency. Name and role describe only the staff member |
+| `guardian` | `guardian_id` (also unique: `lower(email)`) | Name, phone and email describe the guardian only. Email is a candidate key, and 3NF allows dependencies on candidate keys. In the export these columns depended on the student (a transitive dependency); here they are stored once |
+| `student` | `student_id` | Name, guardian and active describe the student. Guardian details are reached through `guardian_id`, not copied |
+| `tutor`, `subject` | `tutor_id`, `subject_id` | One descriptive column each, plus a unique name |
+| `tutor_subject` | (`tutor_id`, `subject_id`) | All-key table with no other columns. It replaces the "Maths; Science" list that broke 1NF |
+| `student_rate` | (`student_id`, `effective_from`) | The rate depends on the student *and* the date together: neither alone determines it, so there is no partial dependency. Who and when describe that one rate entry. The export's `old_rate` is left out because it is derivable from the previous row |
+| `session` | `session_id` (also unique: `rescheduled_from_id`) | Tutor, subject, start, length, capacity and status describe the session. The end time is not stored (it is start plus length). The rate is not stored (it depends on the student and the date, not on the session) |
+| `session_participant` | (`session_id`, `student_id`) | Attendance needs both halves of the key: one student's attendance at one session |
+| `progress_note` | `note_id` (also unique: `session_id`, `student_id`) | Body and time describe the one note |
+| `change_record` | `change_id` | A deliberate exception: `old_values` and `new_values` are JSON snapshots of a row as it was. An audit entry must record history as it happened. Normalising it would let later edits rewrite the past |
+
+## 9. Referential actions
+
+| Foreign key | Action | Business reason |
+|---|---|---|
+| `student → guardian` | RESTRICT | A family with students cannot vanish; their bills point at it |
+| `student_rate → student`, `session_participant → student` | RESTRICT | A student with history keeps it. Leaving is `active = false` |
+| `session → tutor`, `session → subject` | RESTRICT | Sessions that happened stay explainable |
+| `session → session` (rescheduled from) | RESTRICT | Nothing in a reschedule chain can be deleted |
+| `student_rate → staff` | RESTRICT | "Who recorded this rate" must stay answerable |
+| `tutor_subject → tutor` | CASCADE | A specialism means nothing without its tutor |
+| `tutor_subject → subject` | RESTRICT | A subject still listed as a specialism stays |
+| `session_participant → session` | CASCADE | Only a booking made in error is ever deleted (the Java layer allows nothing else), and its bookings go with it. The audit trigger records the deletion |
+| `progress_note → session_participant` | RESTRICT | A booking with a note is history, not a mistake, so its deletion is refused |
+
+## 10. Why an exclusion constraint
+
+- `UNIQUE (tutor_id, starts_at)` only catches identical start times. It would accept 13:00–14:00
+  next to 13:30–14:30.
+- A check in the application can be skipped by another program, a script or a DBA. It also fails
+  under concurrency: two bookings checked at the same moment both see a free slot.
+- The exclusion constraint compares time ranges with the overlap operator `&&` for the same tutor.
+  It is enforced by an index that also catches a clashing row from another transaction that has
+  not committed yet: the second booking waits, then fails.
+- It applies only to SCHEDULED and COMPLETED sessions, so cancelling or rescheduling frees the
+  slot (`sql/rule_checks.sql` check 7).
+- The capacity trigger locks the session row before counting, so two concurrent bookings for the
+  last place queue up instead of both succeeding.
+- Proof: `sql/rule_checks.sql` (15 checks) and `sql/demo_double_booking.sql`.
+
+## 11. Taking on group sessions without a rebuild
+
+The coming change is already in the model:
+
+- **One table for both.** A one-to-one session is a session with `capacity = 1` and one row in
+  `session_participant`. A group session has a higher capacity and more rows.
+- **The rule still holds.** It is about a tutor's time, and a group session is one block of that
+  time. Capacity stops a one-to-one session quietly becoming a group.
+- **Queries already count per participant.** Revenue (Q2), attendance (Q3) and the family
+  statement need no change.
+- **Notes and attendance are per student,** so each student in a group gets their own.
+- **What remains is a business question, not a schema change:** whether group sessions are
+  priced differently. If so, a rate dimension (for example rate per session type) is added to
+  `student_rate`. Existing rows keep their meaning.
+
+## 12. Where the progress notes belong
+
+**Recommendation: keep them in PostgreSQL, in their own `progress_note` table.**
+
+- **For a document store:** notes vary in shape and length, and a document store holds
+  free-form, growing content without a schema. It would also suit notes that later carry
+  attachments or rich formatting.
+- **Against, for this business:**
+  - Every use of a note is relational. A note is read alongside its session, student, tutor and
+    attendance ("how is Selorm doing in English?"). In a separate store each of those becomes a
+    join across two systems, by hand.
+  - Consistency matters. A note must belong to a real booking. Here a foreign key guarantees that.
+    In a second store, an orphaned or misfiled note goes unnoticed.
+  - The volume is tiny: 20 notes a month. PostgreSQL `text` holds any length, full-text search
+    covers "find notes mentioning fractions", and `jsonb` is there if notes ever gain structure.
+  - A second database means a second system to run, back up, secure and keep in step, for no
+    benefit at this size.
+- **The data argues for more structure, not less.** 21 notes in the export hold only 4 distinct
+  texts, some on the wrong subject ("Fractions now solid" on an English session). That looks like
+  copy-pasting. Tying each note to one student in one session, with its own time, makes that
+  visible. A later step could add structured fields (topic, rating) next to the free text.
+- **When I would change my mind:** if notes became large media (recordings, scans), or were
+  written by a separate system at high volume, a document store referenced by note id would make
+  sense.
+
+## 13. The improvement: a monthly statement for each family
+
+`db/04_billing_statement.sql` adds `guardian_monthly_statement`:
+- one line per lesson per family per month
+- what happened
+- the rate in force that day
+- the amount
+- the month's total
+
+Why it adds value:
+- The brief says sessions are "billed to the family", yet no question produces a bill.
+- The disputes the manager describes come from bills nobody can explain. A statement built from
+  the rate history explains every line before anyone asks. Abena's February statement shows 50
+  before 15 Feb and 60 after, which settles the Q4 dispute on sight.
+- Missed and cancelled lessons appear at 0.00, so families see they were not charged.
+- It reconciles with Q2: February's statements total 2,100.00 GHS, the same as revenue by
+  subject.
+
+An index was considered instead and rejected:
+- The data is 40 sessions, so no benefit could be measured.
+- The exclusion constraint's index already serves "a tutor's sessions in a period".
+
+## 14. Open questions for the manager
+
+These are decided in the ambiguity log, but the business should confirm them:
+
+1. Should no-shows be charged? (Currently no.)
+2. Are group sessions priced differently?
+3. Is the tutor subject list out of date, or should tutors be limited to it?
+4. Who cancelled the two cancelled sessions: the student or the centre?
+5. Which of sessions 39 and 40 really took place? (Currently 39.)
