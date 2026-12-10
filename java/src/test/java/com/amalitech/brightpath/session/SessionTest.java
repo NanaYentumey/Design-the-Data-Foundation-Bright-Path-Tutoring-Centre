@@ -33,15 +33,21 @@ class SessionTest {
 
   @ParameterizedTest
   @EnumSource(value = SessionStatus.class, names = "SCHEDULED", mode = EnumSource.Mode.EXCLUDE)
-  void checkCanBe_refusesAnySessionThatIsNotScheduled(SessionStatus status) {
+  void checkCanMoveTo_refusesAnySessionThatIsNotScheduled(SessionStatus status) {
     Session session = session(status, null, Attendance.BOOKED);
 
-    assertThrows(InvalidSessionChangeException.class, () -> session.checkCanBe("cancelled"));
+    assertThrows(InvalidSessionChangeException.class,
+        () -> session.checkCanMoveTo(SessionStatus.CANCELLED));
   }
 
   @Test
-  void checkCanBe_allowsAScheduledSession() {
-    assertDoesNotThrow(() -> scheduled(Attendance.BOOKED).checkCanBe("cancelled"));
+  void checkCanMoveTo_allowsAScheduledSession() {
+    assertDoesNotThrow(() -> scheduled(Attendance.BOOKED).checkCanMoveTo(SessionStatus.CANCELLED));
+  }
+
+  @Test
+  void status_readsAsAWordInSentences() {
+    assertEquals("cancelled", SessionStatus.CANCELLED.inWords());
   }
 
   @Test

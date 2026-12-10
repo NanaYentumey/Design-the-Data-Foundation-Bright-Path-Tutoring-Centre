@@ -1,10 +1,8 @@
 package com.amalitech.brightpath.session;
 
 import com.amalitech.brightpath.error.InvalidSessionChangeException;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * A session as stored in the database, with the students booked into it, and the rules for how
@@ -27,11 +25,6 @@ public record Session(
     Integer rescheduledFromId,
     List<Participant> participants) {
 
-  private static final Set<Attendance> BEFORE_IT_HAPPENS =
-      EnumSet.of(Attendance.BOOKED, Attendance.CANCELLED);
-  private static final Set<Attendance> AFTER_IT_HAPPENED =
-      EnumSet.of(Attendance.ATTENDED, Attendance.NO_SHOW, Attendance.CANCELLED);
-
   /** Keeps the session's own copy of the participant list. */
   public Session {
     participants = List.copyOf(participants);
@@ -43,15 +36,13 @@ public record Session(
   }
 
   /**
-   * Checks that the session can be marked completed or cancelled.
+   * Checks that the session can move to a new state, such as completed or cancelled.
    *
-   * @param change what is being attempted, for example "cancelled"
+   * @param target the state it would move to
    * @throws InvalidSessionChangeException if the session is not scheduled
    */
-  public void checkCanBe(String change) {
-    if (status != SessionStatus.SCHEDULED) {
-      throw refusal("is " + status + "; only a scheduled session can be " + change);
-    }
+  public void checkCanMoveTo(SessionStatus target) {
+    requireScheduled(target.inWords());
   }
 
   /**
@@ -61,7 +52,7 @@ public record Session(
    * @throws InvalidSessionChangeException if it cannot be moved
    */
   public void checkCanBeRescheduled() {
-    checkCanBe("rescheduled");
+    checkCanMoveTo(SessionStatus.RESCHEDULED);
     if (participants.stream().allMatch(p -> p.attendance() == Attendance.CANCELLED)) {
       throw refusal("has no students left who have not cancelled; cancel it instead");
     }
@@ -74,7 +65,7 @@ public record Session(
    * @throws InvalidSessionChangeException if removing it would delete history
    */
   public void checkCanBeRemoved() {
-    checkCanBe("removed");
+    requireScheduled("removed");
     if (replacedSession().isPresent()) {
       throw refusal("replaced session " + rescheduledFromId
           + "; removing it would break that history, so cancel it instead");
@@ -85,21 +76,21 @@ public record Session(
   }
 
   /**
-   * Checks that this attendance can be recorded: before a session only a booking or a
-   * cancellation makes sense, after it attended, no-show or cancelled, and a session that was
-   * called off or moved takes no attendance at all.
+   * Checks that this attendance can be recorded in the session's current state.
    *
    * @param attendance the attendance to record
    * @throws InvalidSessionChangeException if it cannot apply to this session
+   * @see SessionStatus#allowsRecording(Attendance)
    */
   public void checkCanRecord(Attendance attendance) {
-    Set<Attendance> allowed = switch (status) {
-      case SCHEDULED -> BEFORE_IT_HAPPENS;
-      case COMPLETED -> AFTER_IT_HAPPENED;
-      case CANCELLED, RESCHEDULED -> Set.of();
-    };
-    if (!allowed.contains(attendance)) {
+    if (!status.allowsRecording(attendance)) {
       throw refusal("is " + status + ", so attendance cannot be recorded as " + attendance);
+    }
+  }
+
+  private void requireScheduled(String change) {
+    if (status != SessionStatus.SCHEDULED) {
+      throw refusal("is " + status + "; only a scheduled session can be " + change);
     }
   }
 

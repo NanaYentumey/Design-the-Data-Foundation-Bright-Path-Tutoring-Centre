@@ -10,6 +10,7 @@ import com.amalitech.brightpath.error.ReferentialIntegrityException;
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
@@ -18,8 +19,9 @@ import org.junit.jupiter.api.Test;
 class TransactionRunnerTest {
 
   private static final String ADD_SUBJECT = "INSERT INTO subject (name) VALUES (?)";
-  private static final String COUNT_ART =
-      "SELECT count(*) FROM subject WHERE name = 'Art'";
+  private static final String COUNT_ART = "SELECT count(*) FROM subject WHERE name = 'Art'";
+  private static final String CANCEL_SESSION =
+      "UPDATE session SET status = 'CANCELLED' WHERE session_id = ?";
   private static final int UNKNOWN_STAFF = 999;
   private static final int SEEDED_SESSION = 41;
 
@@ -30,7 +32,8 @@ class TransactionRunnerTest {
 
   @Test
   void inTransaction_commitsWorkThatSucceeds() {
-    TestDatabase.transactions().inTransaction("add a subject", connection -> addArt(connection));
+    TestDatabase.transactions().inTransaction("add a subject",
+        sql -> sql.update(ADD_SUBJECT, "Art"));
 
     assertEquals(1, TestDatabase.number(COUNT_ART));
   }
@@ -40,8 +43,8 @@ class TransactionRunnerTest {
     IllegalStateException failure = new IllegalStateException("stop after the insert");
 
     IllegalStateException thrown = assertThrows(IllegalStateException.class,
-        () -> TestDatabase.transactions().inTransaction("add a subject", connection -> {
-          addArt(connection);
+        () -> TestDatabase.transactions().inTransaction("add a subject", sql -> {
+          sql.update(ADD_SUBJECT, "Art");
           throw failure;
         }));
 
@@ -51,26 +54,21 @@ class TransactionRunnerTest {
 
   @Test
   void inTransaction_refusesAnUnknownStaffMember() {
-    TransactionRunner unknownStaff =
-        new TransactionRunner(TestDatabase.dataSource(), () -> UNKNOWN_STAFF);
+    Transactions unknownStaff = new TransactionRunner(TestDatabase.dataSource(),
+        () -> UNKNOWN_STAFF, new SqlErrorTranslator());
 
     assertThrows(ReferentialIntegrityException.class, () -> unknownStaff.inTransaction(
-        "cancel a session", connection -> {
-          try (PreparedStatement statement = connection.prepareStatement(
-              "UPDATE session SET status = 'CANCELLED' WHERE session_id = ?")) {
-            statement.setInt(1, SEEDED_SESSION);
-            return statement.executeUpdate();
-          }
-        }));
+        "cancel a session", sql -> sql.update(CANCEL_SESSION, SEEDED_SESSION)));
   }
 
   @Test
   void inTransaction_keepsARollbackFailureAlongsideTheOriginalError() {
-    TransactionRunner runner = new TransactionRunner(dataSourceWhoseRollbackFails(), () -> 1);
+    Transactions runner = new TransactionRunner(dataSourceWhoseRollbackFails(), () -> 1,
+        new SqlErrorTranslator());
     IllegalStateException failure = new IllegalStateException("work failed");
 
     IllegalStateException thrown = assertThrows(IllegalStateException.class,
-        () -> runner.inTransaction("do work", connection -> {
+        () -> runner.inTransaction("do work", sql -> {
           throw failure;
         }));
 
@@ -78,16 +76,10 @@ class TransactionRunnerTest {
     assertInstanceOf(SQLException.class, thrown.getSuppressed()[0]);
   }
 
-  private static Integer addArt(Connection connection) throws SQLException {
-    try (PreparedStatement statement = connection.prepareStatement(ADD_SUBJECT)) {
-      statement.setString(1, "Art");
-      return statement.executeUpdate();
-    }
-  }
-
   /** A data source whose connections accept everything except rollback, which fails. */
   private static DataSource dataSourceWhoseRollbackFails() {
-    PreparedStatement statement = proxy(PreparedStatement.class, null);
+    ResultSet noRows = proxy(ResultSet.class, null);
+    PreparedStatement statement = proxy(PreparedStatement.class, noRows);
     Connection connection = proxy(Connection.class, statement);
     return proxy(DataSource.class, connection);
   }

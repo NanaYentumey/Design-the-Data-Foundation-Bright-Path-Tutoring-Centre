@@ -131,24 +131,30 @@ $env:BRIGHTPATH_TEST_DB_PASSWORD = "change-me"
 mvn -f java/pom.xml verify
 ```
 
-That runs 103 tests, including the demo itself. The coverage report is written to
+That runs 105 tests, including the demo itself. The coverage report is written to
 `java/target/site/jacoco/index.html`.
 
 ### How the Java layer is built
 
-- **`StudentRepository` and `SessionRepository`** are interfaces. The JDBC classes behind them
-  take a `TransactionRunner` in their constructor.
-- **SQL is safe from injection.** Every statement is a fixed `PreparedStatement` with `?`
-  placeholders. No SQL is ever built from input.
-- **No leaks.** Every connection, statement and result set is closed by try-with-resources, also
-  on the error path. Callers get records (`Student`, `Session`), never a `ResultSet` or
-  `Connection`.
+- **Depend on abstractions.** Callers use the `StudentRepository` and `SessionRepository`
+  interfaces. The JDBC classes behind them take a `Transactions` interface, not a concrete
+  class, and the error translator is passed into `TransactionRunner`. Only `Demo.main` wires the
+  concrete classes together.
+- **One class, one job.** `JdbcSessionRepository` holds the operations, `SessionStatements` holds
+  the session SQL and row mapping, `Sql` runs statements, and `Session` holds the rules.
+- **SQL is safe from injection.** `Sql` runs only fixed statements with `?` placeholders and
+  binds every value as a parameter. No SQL is ever built from input.
+- **No leaks.** `Sql` closes every statement and result set with try-with-resources, also on the
+  error path, and `TransactionRunner` closes the connection. The repositories never touch a
+  `Connection` or `ResultSet`; callers get records (`Student`, `Session`).
 - **One transaction per operation.** Booking a session and its students is all or nothing. Each
   transaction tells the database which staff member is acting, for the audit trail.
-- **Database refusals become named exceptions** that keep the original error as their cause:
-  `TutorDoubleBookedException`, `SessionFullException`, `ReferentialIntegrityException`,
-  `RecordNotFoundException`, `InvalidSessionChangeException`.
-- **Session changes never rewrite history.** `Session` itself decides which changes are allowed,
-  so those rules are tested without a database. `reschedule` creates a new session linked to the
-  old. Only a scheduled, untouched session that replaced nothing can be deleted, as a booking
-  made in error.
+- **Every database rule has a named exception** that keeps the original error as its cause:
+  `TutorDoubleBookedException`, `SessionFullException`, `MissingRateException`,
+  `GuardianChangeRefusedException`, `ReferentialIntegrityException`. Rules checked in Java raise
+  `RecordNotFoundException` and `InvalidSessionChangeException`. A new rule is one more entry in
+  `SqlErrorTranslator`'s table.
+- **Session changes never rewrite history.** `Session` decides which changes are allowed, and
+  `SessionStatus` says which attendance each state can take, so these rules are tested without a
+  database. `reschedule` creates a new session linked to the old. Only a scheduled, untouched
+  session that replaced nothing can be deleted, as a booking made in error.

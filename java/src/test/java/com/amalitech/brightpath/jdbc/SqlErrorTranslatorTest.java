@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.amalitech.brightpath.error.DataAccessException;
+import com.amalitech.brightpath.error.GuardianChangeRefusedException;
+import com.amalitech.brightpath.error.MissingRateException;
 import com.amalitech.brightpath.error.ReferentialIntegrityException;
 import com.amalitech.brightpath.error.SessionFullException;
 import com.amalitech.brightpath.error.TutorDoubleBookedException;
@@ -40,6 +42,18 @@ class SqlErrorTranslatorTest {
   void otherCheckConstraint_staysGeneric() {
     assertEquals(DataAccessException.class,
         translate(serverError("23514", "student_full_name_check")).getClass());
+  }
+
+  @Test
+  void rateRule_becomesMissingRate() {
+    assertInstanceOf(MissingRateException.class,
+        translate(serverError("23514", "booking_has_rate")));
+  }
+
+  @Test
+  void guardianRule_becomesGuardianChangeRefused() {
+    assertInstanceOf(GuardianChangeRefusedException.class,
+        translate(serverError("23514", "student_guardian_fixed_once_booked")));
   }
 
   @Test
@@ -85,7 +99,7 @@ class SqlErrorTranslatorTest {
   }
 
   private static DataAccessException translate(SQLException failure) {
-    return SqlErrorTranslator.translate(failure, "book a session");
+    return new SqlErrorTranslator().translate(failure, "book a session");
   }
 
   private static PSQLException serverError(String sqlState, String constraint) {

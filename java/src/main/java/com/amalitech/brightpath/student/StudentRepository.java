@@ -30,8 +30,8 @@ public interface StudentRepository {
    * @param details the new details
    * @return the student as now stored
    * @throws com.amalitech.brightpath.error.RecordNotFoundException if there is no such student
-   * @throws com.amalitech.brightpath.error.DataAccessException if the guardian would change for a
-   *     student who has bookings
+   * @throws com.amalitech.brightpath.error.GuardianChangeRefusedException if the guardian would
+   *     change for a student who has bookings
    */
   Student update(int studentId, StudentDetails details);
 

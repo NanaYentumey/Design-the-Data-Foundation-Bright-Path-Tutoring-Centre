@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.amalitech.brightpath.jdbc.TransactionRunner;
+import com.amalitech.brightpath.jdbc.Transactions;
 import com.amalitech.brightpath.session.JdbcSessionRepository;
 import com.amalitech.brightpath.student.JdbcStudentRepository;
 import java.io.ByteArrayOutputStream;
@@ -43,7 +43,7 @@ class DemoTest {
 
   private static String runDemo() {
     ByteArrayOutputStream captured = new ByteArrayOutputStream();
-    TransactionRunner transactions = TestDatabase.transactions();
+    Transactions transactions = TestDatabase.transactions();
     try (PrintStream out = new PrintStream(captured, true, StandardCharsets.UTF_8)) {
       new Demo(new JdbcStudentRepository(transactions), new JdbcSessionRepository(transactions),
           out).run();

@@ -1,0 +1,24 @@
+package com.amalitech.brightpath.session;
+
+import java.time.LocalDateTime;
+
+/**
+ * The columns of a new session row: a fresh booking, or the session that replaces a rescheduled
+ * one.
+ *
+ * @param slot the tutor, subject, start and length
+ * @param capacity how many students it can hold
+ * @param replacesSessionId the session it replaces, or {@code null} for a fresh booking
+ */
+record NewSession(Slot slot, int capacity, Integer replacesSessionId) {
+
+  /** Returns the row for a fresh booking. */
+  static NewSession from(Booking booking) {
+    return new NewSession(booking.slot(), booking.capacity(), null);
+  }
+
+  /** Returns the row for the session that replaces {@code old} at a new start time. */
+  static NewSession replacing(Session old, LocalDateTime newStart) {
+    return new NewSession(old.slot().movedTo(newStart), old.capacity(), old.id());
+  }
+}

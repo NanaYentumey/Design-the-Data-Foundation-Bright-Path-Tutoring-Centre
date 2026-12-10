@@ -1,7 +1,9 @@
 package com.amalitech.brightpath;
 
 import com.amalitech.brightpath.config.DatabaseSettings;
+import com.amalitech.brightpath.jdbc.SqlErrorTranslator;
 import com.amalitech.brightpath.jdbc.TransactionRunner;
+import com.amalitech.brightpath.jdbc.Transactions;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -44,9 +46,9 @@ public final class TestDatabase {
     }
   }
 
-  /** Returns a transaction runner acting as the centre manager. */
-  public static TransactionRunner transactions() {
-    return new TransactionRunner(DATA_SOURCE, () -> CENTRE_MANAGER);
+  /** Returns transactions run on behalf of the centre manager. */
+  public static Transactions transactions() {
+    return new TransactionRunner(DATA_SOURCE, () -> CENTRE_MANAGER, new SqlErrorTranslator());
   }
 
   /** Returns the test data source. */

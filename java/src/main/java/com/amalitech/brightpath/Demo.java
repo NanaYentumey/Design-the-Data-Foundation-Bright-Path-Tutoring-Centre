@@ -6,10 +6,13 @@ import com.amalitech.brightpath.error.InvalidSessionChangeException;
 import com.amalitech.brightpath.error.ReferentialIntegrityException;
 import com.amalitech.brightpath.error.SessionFullException;
 import com.amalitech.brightpath.error.TutorDoubleBookedException;
+import com.amalitech.brightpath.jdbc.SqlErrorTranslator;
 import com.amalitech.brightpath.jdbc.TransactionRunner;
+import com.amalitech.brightpath.jdbc.Transactions;
 import com.amalitech.brightpath.session.Attendance;
 import com.amalitech.brightpath.session.Booking;
 import com.amalitech.brightpath.session.JdbcSessionRepository;
+import com.amalitech.brightpath.session.Participant;
 import com.amalitech.brightpath.session.Session;
 import com.amalitech.brightpath.session.SessionRepository;
 import com.amalitech.brightpath.session.Slot;
@@ -63,8 +66,8 @@ public final class Demo {
    */
   public static void main(String[] args) {
     DatabaseSettings settings = DatabaseSettings.fromEnvironment(System.getenv());
-    TransactionRunner transactions =
-        new TransactionRunner(settings.toDataSource(), () -> CENTRE_MANAGER);
+    Transactions transactions = new TransactionRunner(settings.toDataSource(),
+        () -> CENTRE_MANAGER, new SqlErrorTranslator());
     new Demo(new JdbcStudentRepository(transactions), new JdbcSessionRepository(transactions),
         System.out).run();
   }
@@ -121,8 +124,8 @@ public final class Demo {
     say("Rescheduled to a new session %d, which replaces %s", moved.id(),
         moved.replacedSession().orElseThrow());
     say("The old one is now %s", sessions.findById(booked.id()).orElseThrow().status());
-    say("Attendance recorded: %s",
-        sessions.recordAttendance(moved.id(), studentId, Attendance.CANCELLED).participants());
+    Participant cancelled = new Participant(studentId, Attendance.CANCELLED);
+    say("Attendance recorded: %s", sessions.recordAttendance(moved.id(), cancelled).participants());
     say("Cancelled: %s", sessions.cancel(moved.id()).status());
   }
 

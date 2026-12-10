@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.amalitech.brightpath.TestDatabase;
-import com.amalitech.brightpath.error.DataAccessException;
+import com.amalitech.brightpath.error.GuardianChangeRefusedException;
 import com.amalitech.brightpath.error.RecordNotFoundException;
 import com.amalitech.brightpath.error.ReferentialIntegrityException;
 import java.util.List;
@@ -100,7 +100,7 @@ class JdbcStudentRepositoryTest {
 
   @Test
   void update_refusesToMoveABookedStudentToAnotherGuardian() {
-    assertThrows(DataAccessException.class,
+    assertThrows(GuardianChangeRefusedException.class,
         () -> students.update(ABENA_OSEI, new StudentDetails("Abena Osei", AGBEKO_FAMILY)));
     assertEquals(OSEI_FAMILY, students.findById(ABENA_OSEI).orElseThrow().guardianId());
   }
