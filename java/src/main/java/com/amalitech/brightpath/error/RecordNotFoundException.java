@@ -1,6 +1,6 @@
 package com.amalitech.brightpath.error;
 
-/** No record has the id that was given. Check the id; the record may never have existed. */
+/** Thrown when no record has the given id. Check the id; the record may never have existed. */
 public class RecordNotFoundException extends DataAccessException {
 
   private static final long serialVersionUID = 1L;

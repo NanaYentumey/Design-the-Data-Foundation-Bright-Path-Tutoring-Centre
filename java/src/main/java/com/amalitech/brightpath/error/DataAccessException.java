@@ -1,8 +1,8 @@
 package com.amalitech.brightpath.error;
 
 /**
- * The database could not do what was asked. The message says what was being attempted; the cause,
- * when there is one, is the original database error.
+ * Thrown when the database cannot do what was asked. The message says what was being attempted;
+ * the cause, when there is one, is the original database error.
  */
 public class DataAccessException extends RuntimeException {
 

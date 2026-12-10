@@ -1,9 +1,9 @@
 package com.amalitech.brightpath.error;
 
 /**
- * The session is not in a state that allows this change, for example rescheduling a session that
- * already took place. History is never rewritten, so only scheduled sessions can be moved,
- * completed, cancelled or removed.
+ * Thrown when a session is not in a state that allows the change, for example rescheduling a
+ * session that already took place. History is never rewritten, so only scheduled sessions can be
+ * moved, completed, cancelled or removed.
  */
 public class InvalidSessionChangeException extends DataAccessException {
 

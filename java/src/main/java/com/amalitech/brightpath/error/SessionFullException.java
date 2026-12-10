@@ -1,8 +1,8 @@
 package com.amalitech.brightpath.error;
 
 /**
- * The session already holds as many students as its capacity allows. A one-to-one session has a
- * capacity of one, so adding a second student is refused here.
+ * Thrown when a session already holds as many students as its capacity allows. A one-to-one
+ * session has a capacity of one, so adding a second student is refused here.
  */
 public class SessionFullException extends DataAccessException {
 

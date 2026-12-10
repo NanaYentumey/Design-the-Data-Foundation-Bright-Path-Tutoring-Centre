@@ -7,17 +7,24 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.amalitech.brightpath.TestDatabase;
+import com.amalitech.brightpath.error.DataAccessException;
 import com.amalitech.brightpath.error.RecordNotFoundException;
 import com.amalitech.brightpath.error.ReferentialIntegrityException;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class JdbcStudentRepositoryTest {
 
+  private static final int SEEDED_STUDENTS = 7;
+  private static final int AGBEKO_FAMILY = 1;
   private static final int OSEI_FAMILY = 4;
   private static final int ABENA_OSEI = 4;
   private static final int NO_SUCH_ID = 9999;
+  private static final String COUNT_STUDENTS = "SELECT count(*) FROM student";
 
   private StudentRepository students;
 
@@ -52,7 +59,7 @@ class JdbcStudentRepositoryTest {
     Student created = students.create(new StudentDetails(hostileName, OSEI_FAMILY));
 
     assertEquals(hostileName, students.findById(created.id()).orElseThrow().fullName());
-    assertEquals(8, TestDatabase.number("SELECT count(*) FROM student"));
+    assertEquals(SEEDED_STUDENTS + 1, TestDatabase.number(COUNT_STUDENTS));
   }
 
   @Test
@@ -75,17 +82,44 @@ class JdbcStudentRepositoryTest {
   }
 
   @Test
-  void update_changesTheNameAndGuardian() {
-    Student updated = students.update(ABENA_OSEI, new StudentDetails("Abena A. Osei", 1));
+  void update_changesTheName() {
+    Student updated = students.update(ABENA_OSEI, new StudentDetails("Abena A. Osei", OSEI_FAMILY));
 
-    assertEquals(new Student(ABENA_OSEI, "Abena A. Osei", 1, true), updated);
+    assertEquals(new Student(ABENA_OSEI, "Abena A. Osei", OSEI_FAMILY, true), updated);
     assertEquals(updated, students.findById(ABENA_OSEI).orElseThrow());
+  }
+
+  @Test
+  void update_movesAStudentWithNoBookingsToAnotherGuardian() {
+    Student created = students.create(new StudentDetails("Ama Boateng", OSEI_FAMILY));
+
+    Student moved = students.update(created.id(), new StudentDetails("Ama Boateng", AGBEKO_FAMILY));
+
+    assertEquals(AGBEKO_FAMILY, moved.guardianId());
+  }
+
+  @Test
+  void update_refusesToMoveABookedStudentToAnotherGuardian() {
+    assertThrows(DataAccessException.class,
+        () -> students.update(ABENA_OSEI, new StudentDetails("Abena Osei", AGBEKO_FAMILY)));
+    assertEquals(OSEI_FAMILY, students.findById(ABENA_OSEI).orElseThrow().guardianId());
   }
 
   @Test
   void update_reportsAnUnknownStudent() {
     assertThrows(RecordNotFoundException.class,
         () -> students.update(NO_SUCH_ID, new StudentDetails("Nobody", OSEI_FAMILY)));
+  }
+
+  @Test
+  void update_isRecordedAgainstTheStaffMember() {
+    students.update(ABENA_OSEI, new StudentDetails("Abena A. Osei", OSEI_FAMILY));
+
+    assertEquals(1, TestDatabase.number("""
+        SELECT count(*) FROM change_record
+        WHERE table_name = 'student' AND action = 'UPDATE'
+          AND row_key ->> 'student_id' = ?::text
+          AND changed_by = 'staff:' || ?::text""", ABENA_OSEI, TestDatabase.CENTRE_MANAGER));
   }
 
   @Test
@@ -120,9 +154,10 @@ class JdbcStudentRepositoryTest {
     assertThrows(RecordNotFoundException.class, () -> students.delete(NO_SUCH_ID));
   }
 
-  @Test
-  void details_refuseABlankName() {
-    assertThrows(IllegalArgumentException.class, () -> new StudentDetails("  ", OSEI_FAMILY));
-    assertThrows(IllegalArgumentException.class, () -> new StudentDetails(null, OSEI_FAMILY));
+  @ParameterizedTest
+  @NullSource
+  @ValueSource(strings = {"", "   "})
+  void details_refuseAMissingOrBlankName(String name) {
+    assertThrows(IllegalArgumentException.class, () -> new StudentDetails(name, OSEI_FAMILY));
   }
 }

@@ -20,6 +20,8 @@ class TransactionRunnerTest {
   private static final String ADD_SUBJECT = "INSERT INTO subject (name) VALUES (?)";
   private static final String COUNT_ART =
       "SELECT count(*) FROM subject WHERE name = 'Art'";
+  private static final int UNKNOWN_STAFF = 999;
+  private static final int SEEDED_SESSION = 41;
 
   @BeforeEach
   void resetDatabase() {
@@ -49,13 +51,14 @@ class TransactionRunnerTest {
 
   @Test
   void inTransaction_refusesAnUnknownStaffMember() {
-    TransactionRunner unknownStaff = new TransactionRunner(TestDatabase.dataSource(), () -> 999);
+    TransactionRunner unknownStaff =
+        new TransactionRunner(TestDatabase.dataSource(), () -> UNKNOWN_STAFF);
 
     assertThrows(ReferentialIntegrityException.class, () -> unknownStaff.inTransaction(
-        "cancel session 41", connection -> {
+        "cancel a session", connection -> {
           try (PreparedStatement statement = connection.prepareStatement(
               "UPDATE session SET status = 'CANCELLED' WHERE session_id = ?")) {
-            statement.setInt(1, 41);
+            statement.setInt(1, SEEDED_SESSION);
             return statement.executeUpdate();
           }
         }));

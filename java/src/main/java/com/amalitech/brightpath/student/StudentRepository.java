@@ -23,12 +23,15 @@ public interface StudentRepository {
   List<Student> findAll();
 
   /**
-   * Changes a student's name or guardian.
+   * Changes a student's name or guardian. The guardian is fixed once the student has bookings,
+   * because past statements are billed to them.
    *
    * @param studentId the student to change
    * @param details the new details
    * @return the student as now stored
    * @throws com.amalitech.brightpath.error.RecordNotFoundException if there is no such student
+   * @throws com.amalitech.brightpath.error.DataAccessException if the guardian would change for a
+   *     student who has bookings
    */
   Student update(int studentId, StudentDetails details);
 

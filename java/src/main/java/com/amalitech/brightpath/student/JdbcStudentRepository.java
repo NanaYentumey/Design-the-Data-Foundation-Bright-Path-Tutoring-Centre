@@ -52,7 +52,8 @@ public final class JdbcStudentRepository implements StudentRepository {
       try (PreparedStatement statement = connection.prepareStatement(INSERT)) {
         statement.setString(1, details.fullName());
         statement.setInt(2, details.guardianId());
-        return readOne(statement).orElseThrow();
+        return readOne(statement).orElseThrow(
+            () -> new IllegalStateException("INSERT ... RETURNING returned no student row"));
       }
     });
   }

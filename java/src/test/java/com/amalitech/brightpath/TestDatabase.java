@@ -21,6 +21,7 @@ import javax.sql.DataSource;
  */
 public final class TestDatabase {
 
+  /** The staff id of the centre manager, the only staff member the seed creates. */
   public static final int CENTRE_MANAGER = 1;
   private static final Path SCRIPTS = Path.of("..", "db");
   private static final List<String> BUILD_ORDER = List.of(

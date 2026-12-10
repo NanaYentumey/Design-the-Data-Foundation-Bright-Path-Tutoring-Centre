@@ -1,6 +1,5 @@
 package com.amalitech.brightpath.session;
 
-import com.amalitech.brightpath.error.InvalidSessionChangeException;
 import com.amalitech.brightpath.error.RecordNotFoundException;
 import com.amalitech.brightpath.jdbc.TransactionRunner;
 import java.sql.Connection;
@@ -16,9 +15,11 @@ import java.util.Optional;
 
 /**
  * Stores sessions in PostgreSQL. Every statement is parameterised. The double-booking and
- * capacity rules are enforced by the database itself; this class reports their refusals as
+ * capacity rules are enforced by the database itself, and this class reports their refusals as
  * {@link com.amalitech.brightpath.error.TutorDoubleBookedException} and
- * {@link com.amalitech.brightpath.error.SessionFullException}.
+ * {@link com.amalitech.brightpath.error.SessionFullException}. Whether a change is allowed at all
+ * is decided by {@link Session}; this class locks the session first so the decision cannot go
+ * stale before the change is written.
  */
 public final class JdbcSessionRepository implements SessionRepository {
 
@@ -65,13 +66,9 @@ public final class JdbcSessionRepository implements SessionRepository {
       UPDATE session_participant
       SET attendance = ?
       WHERE session_id = ? AND student_id = ?""";
-  private static final String DELETE_BOOKING = """
+  private static final String DELETE_SESSION = """
       DELETE FROM session
       WHERE session_id = ?""";
-  private static final String COUNT_RECORDED_ATTENDANCE = """
-      SELECT count(*)
-      FROM session_participant
-      WHERE session_id = ? AND attendance <> 'BOOKED'""";
 
   private final TransactionRunner transactions;
 
@@ -87,7 +84,7 @@ public final class JdbcSessionRepository implements SessionRepository {
   @Override
   public Session book(Booking booking) {
     return transactions.inTransaction("book a session", connection -> {
-      int sessionId = insertSession(connection, booking.slot(), booking.capacity(), null);
+      int sessionId = insertSession(connection, NewSession.from(booking));
       for (int studentId : booking.studentIds()) {
         insertParticipant(connection, sessionId, studentId);
       }
@@ -98,7 +95,7 @@ public final class JdbcSessionRepository implements SessionRepository {
   @Override
   public Optional<Session> findById(int sessionId) {
     return transactions.inTransaction("find session " + sessionId,
-        connection -> find(connection, SELECT_SESSION, sessionId));
+        connection -> query(connection, SELECT_SESSION, sessionId));
   }
 
   @Override
@@ -115,10 +112,10 @@ public final class JdbcSessionRepository implements SessionRepository {
   @Override
   public Session reschedule(int sessionId, LocalDateTime newStart) {
     return transactions.inTransaction("reschedule session " + sessionId, connection -> {
-      Session old = lockScheduled(connection, sessionId, "rescheduled");
+      Session old = lock(connection, sessionId);
+      old.checkCanBeRescheduled();
       updateStatus(connection, sessionId, SessionStatus.RESCHEDULED);
-      Slot newSlot = old.slot().movedTo(newStart);
-      int newSessionId = insertSession(connection, newSlot, old.capacity(), sessionId);
+      int newSessionId = insertSession(connection, NewSession.replacing(old, newStart));
       copyParticipants(connection, sessionId, newSessionId);
       return load(connection, newSessionId);
     });
@@ -126,27 +123,20 @@ public final class JdbcSessionRepository implements SessionRepository {
 
   @Override
   public Session markCompleted(int sessionId) {
-    return changeScheduledStatus(sessionId, SessionStatus.COMPLETED, "completed");
+    return changeStatus(sessionId, SessionStatus.COMPLETED, "completed");
   }
 
   @Override
   public Session cancel(int sessionId) {
-    return changeScheduledStatus(sessionId, SessionStatus.CANCELLED, "cancelled");
+    return changeStatus(sessionId, SessionStatus.CANCELLED, "cancelled");
   }
 
   @Override
   public Session recordAttendance(int sessionId, int studentId, Attendance attendance) {
     return transactions.inTransaction("record attendance for session " + sessionId,
         connection -> {
-          try (PreparedStatement statement = connection.prepareStatement(UPDATE_ATTENDANCE)) {
-            statement.setString(1, attendance.name());
-            statement.setInt(2, sessionId);
-            statement.setInt(3, studentId);
-            if (statement.executeUpdate() == 0) {
-              throw new RecordNotFoundException("Booking of student " + studentId + " in session",
-                  sessionId);
-            }
-          }
+          lock(connection, sessionId).checkCanRecord(attendance);
+          updateAttendance(connection, sessionId, studentId, attendance);
           return load(connection, sessionId);
         });
   }
@@ -154,9 +144,8 @@ public final class JdbcSessionRepository implements SessionRepository {
   @Override
   public void deleteBookingMadeInError(int sessionId) {
     transactions.inTransaction("remove session " + sessionId, connection -> {
-      lockScheduled(connection, sessionId, "removed");
-      refuseIfAttendanceRecorded(connection, sessionId);
-      try (PreparedStatement statement = connection.prepareStatement(DELETE_BOOKING)) {
+      lock(connection, sessionId).checkCanBeRemoved();
+      try (PreparedStatement statement = connection.prepareStatement(DELETE_SESSION)) {
         statement.setInt(1, sessionId);
         statement.executeUpdate();
       }
@@ -164,48 +153,35 @@ public final class JdbcSessionRepository implements SessionRepository {
     });
   }
 
-  private Session changeScheduledStatus(int sessionId, SessionStatus target, String verb) {
-    return transactions.inTransaction("mark session " + sessionId + " " + verb, connection -> {
-      lockScheduled(connection, sessionId, verb);
+  private Session changeStatus(int sessionId, SessionStatus target, String change) {
+    return transactions.inTransaction("mark session " + sessionId + " " + change, connection -> {
+      lock(connection, sessionId).checkCanBe(change);
       updateStatus(connection, sessionId, target);
       return load(connection, sessionId);
     });
   }
 
-  private static Session lockScheduled(Connection connection, int sessionId, String verb)
-      throws SQLException {
-    Session session = find(connection, SELECT_SESSION_FOR_UPDATE, sessionId)
-        .orElseThrow(() -> new RecordNotFoundException(RECORD_TYPE, sessionId));
-    if (session.status() != SessionStatus.SCHEDULED) {
-      throw new InvalidSessionChangeException("Session " + sessionId + " is "
-          + session.status() + "; only a scheduled session can be " + verb);
-    }
-    return session;
-  }
+  /** The columns of a new session row. */
+  private record NewSession(Slot slot, int capacity, Integer replacesSessionId) {
 
-  private static void refuseIfAttendanceRecorded(Connection connection, int sessionId)
-      throws SQLException {
-    try (PreparedStatement statement = connection.prepareStatement(COUNT_RECORDED_ATTENDANCE)) {
-      statement.setInt(1, sessionId);
-      try (ResultSet rows = statement.executeQuery()) {
-        rows.next();
-        if (rows.getInt(1) > 0) {
-          throw new InvalidSessionChangeException("Session " + sessionId
-              + " has attendance recorded, so it is history and cannot be removed");
-        }
-      }
+    static NewSession from(Booking booking) {
+      return new NewSession(booking.slot(), booking.capacity(), null);
+    }
+
+    static NewSession replacing(Session old, LocalDateTime newStart) {
+      return new NewSession(old.slot().movedTo(newStart), old.capacity(), old.id());
     }
   }
 
-  private static int insertSession(Connection connection, Slot slot, int capacity,
-      Integer rescheduledFromId) throws SQLException {
+  private static int insertSession(Connection connection, NewSession session)
+      throws SQLException {
     try (PreparedStatement statement = connection.prepareStatement(INSERT_SESSION)) {
-      statement.setInt(1, slot.tutorId());
-      statement.setInt(2, slot.subjectId());
-      statement.setObject(3, slot.startsAt());
-      statement.setInt(4, slot.durationMinutes());
-      statement.setInt(5, capacity);
-      statement.setObject(6, rescheduledFromId, Types.INTEGER);
+      statement.setInt(1, session.slot().tutorId());
+      statement.setInt(2, session.slot().subjectId());
+      statement.setObject(3, session.slot().startsAt());
+      statement.setInt(4, session.slot().durationMinutes());
+      statement.setInt(5, session.capacity());
+      statement.setObject(6, session.replacesSessionId(), Types.INTEGER);
       try (ResultSet rows = statement.executeQuery()) {
         rows.next();
         return rows.getInt("session_id");
@@ -240,6 +216,19 @@ public final class JdbcSessionRepository implements SessionRepository {
     }
   }
 
+  private static void updateAttendance(Connection connection, int sessionId, int studentId,
+      Attendance attendance) throws SQLException {
+    try (PreparedStatement statement = connection.prepareStatement(UPDATE_ATTENDANCE)) {
+      statement.setString(1, attendance.name());
+      statement.setInt(2, sessionId);
+      statement.setInt(3, studentId);
+      if (statement.executeUpdate() == 0) {
+        throw new RecordNotFoundException("Booking of student " + studentId + " in session",
+            sessionId);
+      }
+    }
+  }
+
   private static List<Integer> sessionIdsForTutorOn(Connection connection, int tutorId,
       LocalDate day) throws SQLException {
     try (PreparedStatement statement = connection.prepareStatement(SELECT_TUTOR_DAY)) {
@@ -257,11 +246,16 @@ public final class JdbcSessionRepository implements SessionRepository {
   }
 
   private static Session load(Connection connection, int sessionId) throws SQLException {
-    return find(connection, SELECT_SESSION, sessionId)
+    return query(connection, SELECT_SESSION, sessionId)
         .orElseThrow(() -> new RecordNotFoundException(RECORD_TYPE, sessionId));
   }
 
-  private static Optional<Session> find(Connection connection, String sql, int sessionId)
+  private static Session lock(Connection connection, int sessionId) throws SQLException {
+    return query(connection, SELECT_SESSION_FOR_UPDATE, sessionId)
+        .orElseThrow(() -> new RecordNotFoundException(RECORD_TYPE, sessionId));
+  }
+
+  private static Optional<Session> query(Connection connection, String sql, int sessionId)
       throws SQLException {
     try (PreparedStatement statement = connection.prepareStatement(sql)) {
       statement.setInt(1, sessionId);

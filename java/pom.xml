@@ -62,12 +62,6 @@
         <groupId>org.jacoco</groupId>
         <artifactId>jacoco-maven-plugin</artifactId>
         <version>0.8.16</version>
-        <configuration>
-          <excludes>
-            <!-- The demo is a console walkthrough, exercised by running it, not by unit tests. -->
-            <exclude>com/amalitech/brightpath/Demo.class</exclude>
-          </excludes>
-        </configuration>
         <executions>
           <execution>
             <id>prepare-agent</id>

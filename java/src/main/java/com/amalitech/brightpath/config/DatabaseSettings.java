@@ -14,8 +14,11 @@ import org.postgresql.ds.PGSimpleDataSource;
  */
 public record DatabaseSettings(String url, String user, String password) {
 
+  /** The environment variable holding the JDBC URL. */
   public static final String URL_VARIABLE = "BRIGHTPATH_DB_URL";
+  /** The environment variable holding the database user. */
   public static final String USER_VARIABLE = "BRIGHTPATH_DB_USER";
+  /** The environment variable holding the database password; may be unset. */
   public static final String PASSWORD_VARIABLE = "BRIGHTPATH_DB_PASSWORD";
   private static final String SCHEMA = "brightpath";
 
