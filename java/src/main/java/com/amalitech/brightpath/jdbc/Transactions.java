@@ -10,8 +10,10 @@ public interface Transactions {
    * @param work the work
    * @param <T> the result of the work
    * @return the result
-   * @throws com.amalitech.brightpath.error.DataAccessException if the database refuses the work;
-   *     exceptions the work throws itself reach the caller unchanged
+   * @throws com.amalitech.brightpath.error.RuleViolationException if a business rule refuses
+   *     the work
+   * @throws com.amalitech.brightpath.error.DataAccessException if the database fails for any
+   *     other reason; exceptions the work throws itself reach the caller unchanged
    */
   <T> T runInTransaction(String purpose, SqlWork<T> work);
 }

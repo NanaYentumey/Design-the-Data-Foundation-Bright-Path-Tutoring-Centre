@@ -1,5 +1,6 @@
 package com.amalitech.brightpath.jdbc;
 
+import com.amalitech.brightpath.error.BrightPathException;
 import com.amalitech.brightpath.error.DataAccessException;
 import java.sql.SQLException;
 import java.util.List;
@@ -29,16 +30,17 @@ public final class SqlErrorTranslator {
    *
    * @param failure the database's error
    * @param purpose what was being attempted, for example "book a session"
-   * @return the exception of the first rule the failure matches, or a plain
-   *     {@link DataAccessException} if none does; either way the original error is its cause
+   * @return the rule violation for the first rule the failure matches, or a
+   *     {@link DataAccessException} if it matches none, meaning the database itself failed;
+   *     either way the original error is its cause
    */
-  public DataAccessException translateDatabaseError(SQLException failure, String purpose) {
+  public BrightPathException translateDatabaseError(SQLException failure, String purpose) {
     String message = "Could not " + purpose + ": " + failure.getMessage();
     String constraintName = readConstraintName(failure);
     return rules.stream()
         .filter(rule -> rule.matchesFailure(failure.getSQLState(), constraintName))
         .findFirst()
-        .map(rule -> rule.createException(message, failure))
+        .<BrightPathException>map(rule -> rule.createException(message, failure))
         .orElseGet(() -> new DataAccessException(message, failure));
   }
 

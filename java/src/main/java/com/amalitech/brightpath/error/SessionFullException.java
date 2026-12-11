@@ -4,7 +4,7 @@ package com.amalitech.brightpath.error;
  * Thrown when a session already holds as many students as its capacity allows. A one-to-one
  * session has a capacity of one, so adding a second student is refused here.
  */
-public class SessionFullException extends DataAccessException {
+public class SessionFullException extends RuleViolationException {
 
   private static final long serialVersionUID = 1L;
 

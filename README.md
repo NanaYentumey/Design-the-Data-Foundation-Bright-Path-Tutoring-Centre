@@ -131,7 +131,7 @@ $env:BRIGHTPATH_TEST_DB_PASSWORD = "change-me"
 mvn -f java/pom.xml verify
 ```
 
-That runs 111 tests, including the demo itself. The coverage report is written to
+That runs 113 tests, including the demo itself. The coverage report is written to
 `java/target/site/jacoco/index.html`.
 
 ### How the Java layer is built
@@ -151,11 +151,15 @@ That runs 111 tests, including the demo itself. The coverage report is written t
   `Connection` or `ResultSet`; callers get records (`Student`, `Session`).
 - **One transaction per operation.** Booking a session and its students is all or nothing. Each
   transaction tells the database which staff member is acting, for the audit trail.
-- **Every database rule has a named exception** that keeps the original error as its cause:
-  `TutorDoubleBookedException`, `SessionFullException`, `MissingRateException`,
-  `GuardianChangeRefusedException`, `ReferentialIntegrityException`. Rules checked in Java raise
-  `RecordNotFoundException` and `InvalidSessionChangeException`. A new rule is one more entry in
-  `KnownErrorRules`; `SqlErrorTranslator` is given that list and never changes for a new rule.
+- **Exceptions say what went wrong and whether retrying helps.** Every business rule has a
+  named exception under `RuleViolationException`: `TutorDoubleBookedException`,
+  `SessionFullException`, `MissingRateException`, `GuardianChangeRefusedException`,
+  `ReferentialIntegrityException` and `InvalidSessionChangeException`. Retrying those gives the
+  same answer. A real database failure, such as a lost connection, is a separate
+  `DataAccessException`, so code that retries on failures never retries a refusal.
+  `RecordNotFoundException` means the id named nothing. All keep the original error as their
+  cause. A new database rule is one more entry in `KnownErrorRules`; `SqlErrorTranslator` is
+  given that list and never changes for a new rule.
 - **Session changes never rewrite history.** `Session` decides which changes are allowed, and
   `SessionStatus` says which attendance each state can take, so these rules are tested without a
   database. `reschedule` creates a new session linked to the old. Only a scheduled, untouched

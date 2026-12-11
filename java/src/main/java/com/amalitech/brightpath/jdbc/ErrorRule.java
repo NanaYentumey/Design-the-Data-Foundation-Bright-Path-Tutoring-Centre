@@ -1,12 +1,12 @@
 package com.amalitech.brightpath.jdbc;
 
-import com.amalitech.brightpath.error.DataAccessException;
+import com.amalitech.brightpath.error.RuleViolationException;
 import java.sql.SQLException;
 import java.util.function.BiFunction;
 import java.util.function.Predicate;
 
 /**
- * One way the database can refuse a change, and the exception that explains it to the caller.
+ * One business rule the database enforces, and the exception that explains its refusal.
  *
  * @param sqlState the SQLSTATE code the database reports
  * @param acceptsConstraint whether a failed constraint's name belongs to this rule
@@ -15,7 +15,7 @@ import java.util.function.Predicate;
 public record ErrorRule(
     String sqlState,
     Predicate<String> acceptsConstraint,
-    BiFunction<String, SQLException, DataAccessException> exceptionFactory) {
+    BiFunction<String, SQLException, RuleViolationException> exceptionFactory) {
 
   /**
    * Returns whether a failure is this rule.
@@ -35,7 +35,7 @@ public record ErrorRule(
    * @param failure the original error, kept as the cause
    * @return the exception
    */
-  public DataAccessException createException(String message, SQLException failure) {
+  public RuleViolationException createException(String message, SQLException failure) {
     return exceptionFactory.apply(message, failure);
   }
 }

@@ -1,6 +1,6 @@
 package com.amalitech.brightpath.demo;
 
-import com.amalitech.brightpath.error.DataAccessException;
+import com.amalitech.brightpath.error.RuleViolationException;
 import java.io.PrintStream;
 
 /**
@@ -36,20 +36,21 @@ public final class ConsoleReport {
   }
 
   /**
-   * Runs an action the database should refuse with exactly this exception, and prints the
-   * outcome. An action that is allowed is printed as UNEXPECTED. Any other failure, such as a lost
-   * connection, is not an expected refusal and travels up unchanged.
+   * Runs an action a business rule should refuse with exactly this exception, and prints the
+   * outcome. An action that is allowed is printed as UNEXPECTED. A different rule's refusal, or a
+   * database failure such as a lost connection, is not the expected refusal and travels up
+   * unchanged.
    *
    * @param description what the action tries to do
    * @param expected the exception the refusal should raise
    * @param action the action
    */
   public void showExpectedRefusal(String description,
-      Class<? extends DataAccessException> expected, Runnable action) {
+      Class<? extends RuleViolationException> expected, Runnable action) {
     try {
       action.run();
       printLine("UNEXPECTED: \"%s\" was allowed", description);
-    } catch (DataAccessException refusal) {
+    } catch (RuleViolationException refusal) {
       if (!expected.isInstance(refusal)) {
         throw refusal;
       }

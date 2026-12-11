@@ -71,6 +71,19 @@ class ConsoleReportTest {
     assertEquals("", readPrinted());
   }
 
+  @Test
+  void showExpectedRefusal_letsADifferentRulesRefusalThrough() {
+    TutorDoubleBookedException otherRule = new TutorDoubleBookedException("clash", null);
+
+    TutorDoubleBookedException thrown = assertThrows(TutorDoubleBookedException.class,
+        () -> report.showExpectedRefusal("Fill a session", SessionFullException.class, () -> {
+          throw otherRule;
+        }));
+
+    assertSame(otherRule, thrown);
+    assertEquals("", readPrinted());
+  }
+
   private String readPrinted() {
     return printed.toString(StandardCharsets.UTF_8);
   }

@@ -5,7 +5,7 @@ package com.amalitech.brightpath.error;
  * session that already took place. History is never rewritten, so only scheduled sessions can be
  * moved, completed, cancelled or removed.
  */
-public class InvalidSessionChangeException extends DataAccessException {
+public class InvalidSessionChangeException extends RuleViolationException {
 
   private static final long serialVersionUID = 1L;
 

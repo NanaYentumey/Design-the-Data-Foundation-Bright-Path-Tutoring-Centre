@@ -5,7 +5,7 @@ package com.amalitech.brightpath.error;
  * exist, or removes a record that others still depend on, such as a student who has sessions.
  * Records with history are deactivated rather than deleted.
  */
-public class ReferentialIntegrityException extends DataAccessException {
+public class ReferentialIntegrityException extends RuleViolationException {
 
   private static final long serialVersionUID = 1L;
 

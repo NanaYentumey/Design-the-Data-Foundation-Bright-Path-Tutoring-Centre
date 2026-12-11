@@ -4,7 +4,7 @@ package com.amalitech.brightpath.error;
  * Thrown when a student is booked into a session with no hourly rate in force on its date.
  * Record the student's rate first; otherwise the lesson could not be billed.
  */
-public class MissingRateException extends DataAccessException {
+public class MissingRateException extends RuleViolationException {
 
   private static final long serialVersionUID = 1L;
 

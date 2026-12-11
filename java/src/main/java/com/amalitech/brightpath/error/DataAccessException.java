@@ -1,10 +1,11 @@
 package com.amalitech.brightpath.error;
 
 /**
- * Thrown when the database cannot do what was asked. The message says what was being attempted;
- * the cause, when there is one, is the original database error.
+ * Thrown when the database fails for a reason that is not a business rule, such as a lost
+ * connection or an unexpected error. Trying again later may succeed. The message says what was
+ * being attempted; the cause is the original database error.
  */
-public class DataAccessException extends RuntimeException {
+public class DataAccessException extends BrightPathException {
 
   private static final long serialVersionUID = 1L;
 
@@ -12,8 +13,7 @@ public class DataAccessException extends RuntimeException {
    * Creates the exception.
    *
    * @param message what was being attempted and why it failed
-   * @param cause the original error, or {@code null} if the failure was detected before the
-   *     database was asked
+   * @param cause the original database error
    */
   public DataAccessException(String message, Throwable cause) {
     super(message, cause);

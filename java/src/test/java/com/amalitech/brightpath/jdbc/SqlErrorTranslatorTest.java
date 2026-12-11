@@ -1,14 +1,17 @@
 package com.amalitech.brightpath.jdbc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.amalitech.brightpath.error.BrightPathException;
 import com.amalitech.brightpath.error.DataAccessException;
 import com.amalitech.brightpath.error.GuardianChangeRefusedException;
 import com.amalitech.brightpath.error.MissingRateException;
 import com.amalitech.brightpath.error.ReferentialIntegrityException;
+import com.amalitech.brightpath.error.RuleViolationException;
 import com.amalitech.brightpath.error.SessionFullException;
 import com.amalitech.brightpath.error.TutorDoubleBookedException;
 import java.sql.SQLException;
@@ -22,7 +25,7 @@ class SqlErrorTranslatorTest {
 
   @Test
   void doubleBookingRule_becomesTutorDoubleBooked() {
-    DataAccessException translated =
+    BrightPathException translated =
         translateBookingFailure(createServerError("23P01", "tutor_not_double_booked"));
 
     assertInstanceOf(TutorDoubleBookedException.class, translated);
@@ -87,7 +90,7 @@ class SqlErrorTranslatorTest {
   void nonPostgresError_staysGenericAndKeepsItsCause() {
     SQLException failure = new SQLException("driver problem", "23P01");
 
-    DataAccessException translated = translateBookingFailure(failure);
+    BrightPathException translated = translateBookingFailure(failure);
 
     assertEquals(DataAccessException.class, translated.getClass());
     assertSame(failure, translated.getCause());
@@ -95,9 +98,18 @@ class SqlErrorTranslatorTest {
 
   @Test
   void message_saysWhatWasBeingAttempted() {
-    DataAccessException translated = translateBookingFailure(new SQLException("boom"));
+    BrightPathException translated = translateBookingFailure(new SQLException("boom"));
 
     assertTrue(translated.getMessage().startsWith("Could not book a session: boom"));
+  }
+
+  @Test
+  void knownRule_isARuleViolationNotADatabaseFailure() {
+    BrightPathException translated =
+        translateBookingFailure(createServerError("23P01", "tutor_not_double_booked"));
+
+    assertInstanceOf(RuleViolationException.class, translated);
+    assertFalse(translated instanceof DataAccessException);
   }
 
   @Test
@@ -109,7 +121,7 @@ class SqlErrorTranslatorTest {
         createServerError("23514", "a_rule_added_later"), "book a session"));
   }
 
-  private static DataAccessException translateBookingFailure(SQLException failure) {
+  private static BrightPathException translateBookingFailure(SQLException failure) {
     return new SqlErrorTranslator(KnownErrorRules.ALL)
         .translateDatabaseError(failure, "book a session");
   }
