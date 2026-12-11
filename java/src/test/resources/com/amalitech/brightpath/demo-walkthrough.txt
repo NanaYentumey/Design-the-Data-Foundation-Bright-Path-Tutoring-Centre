@@ -1,0 +1,25 @@
+
+== Students: create, read, update, delete ==
+There are 7 students; the first is Student[id=4, fullName=Abena Osei, guardianId=4, active=true]
+Created Student[id=8, fullName=Aoife O'Brien, guardianId=4, active=true] (the quote in the name is safe: it is a parameter)
+Read it back: Student[id=8, fullName=Aoife O'Brien, guardianId=4, active=true]
+Updated: Student[id=8, fullName=Aoife O'Brien-Mensah, guardianId=4, active=true]
+Deleted; finding it again gives Optional.empty
+Refused as expected: Delete Abena Osei, who has sessions
+    -> ReferentialIntegrityException
+
+== Sessions: the rule, create, read, update, delete ==
+Session 39: Session[id=39, slot=Slot[tutorId=1, subjectId=1, startsAt=2025-02-25T13:00, durationMinutes=60], capacity=1, status=COMPLETED, rescheduledFromId=null, participants=[Participant[studentId=6, attendance=ATTENDED]]]
+Refused as expected: Book the same tutor for Kojo at the same time (export session 40)
+    -> TutorDoubleBookedException
+Refused as expected: Put two students into a one-to-one session
+    -> SessionFullException
+Booked: Session[id=44, slot=Slot[tutorId=1, subjectId=1, startsAt=2025-03-04T13:00, durationMinutes=60], capacity=1, status=SCHEDULED, rescheduledFromId=null, participants=[Participant[studentId=6, attendance=BOOKED]]]
+Rescheduled to a new session 45, which replaces 44
+The old one is now RESCHEDULED
+Attendance recorded: [Participant[studentId=6, attendance=CANCELLED]]
+Cancelled: CANCELLED
+Booked a group session for two: [Participant[studentId=3, attendance=BOOKED], Participant[studentId=6, attendance=BOOKED]]
+Removed it as booked in error; finding it again gives Optional.empty
+Refused as expected: Remove session 39, which already took place
+    -> InvalidSessionChangeException

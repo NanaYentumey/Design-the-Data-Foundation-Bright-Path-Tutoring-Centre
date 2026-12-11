@@ -87,6 +87,15 @@ class SessionTest {
     assertThrows(InvalidSessionChangeException.class, session::checkCanBeRemoved);
   }
 
+  /** The only thing stopping this removal is that the session is no longer scheduled. */
+  @Test
+  void checkCanBeRemoved_refusesASessionThatIsNoLongerScheduled() {
+    Session cancelledByTheCentre =
+        createSession(SessionStatus.CANCELLED, null, Attendance.BOOKED);
+
+    assertThrows(InvalidSessionChangeException.class, cancelledByTheCentre::checkCanBeRemoved);
+  }
+
   @ParameterizedTest
   @EnumSource(value = Attendance.class, names = {"BOOKED", "CANCELLED"})
   void checkCanRecord_beforeTheSessionAllowsBookedOrCancelled(Attendance attendance) {

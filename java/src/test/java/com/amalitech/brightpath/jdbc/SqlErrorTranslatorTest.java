@@ -96,6 +96,14 @@ class SqlErrorTranslatorTest {
     assertSame(failure, translated.getCause());
   }
 
+  /** Without PostgreSQL's details the constraint is unknown, so a restrict code proves nothing. */
+  @Test
+  void nonPostgresRestrictError_staysGeneric() {
+    SQLException failure = new SQLException("driver problem", "23001");
+
+    assertEquals(DataAccessException.class, translateBookingFailure(failure).getClass());
+  }
+
   @Test
   void message_saysWhatWasBeingAttempted() {
     BrightPathException translated = translateBookingFailure(new SQLException("boom"));

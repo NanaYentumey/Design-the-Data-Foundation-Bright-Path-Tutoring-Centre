@@ -1,5 +1,6 @@
 package com.amalitech.brightpath.config;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -60,5 +61,17 @@ class DatabaseSettingsTest {
 
     assertEquals("brightpath", dataSource.getCurrentSchema());
     assertEquals("brightpath", dataSource.getUser());
+  }
+
+  @Test
+  void createDataSource_usesTheGivenUrlAndPassword() {
+    PGSimpleDataSource dataSource =
+        (PGSimpleDataSource) new DatabaseSettings(URL, "brightpath", "secret").createDataSource();
+
+    assertAll(
+        () -> assertEquals("localhost", dataSource.getServerNames()[0]),
+        () -> assertEquals(5432, dataSource.getPortNumbers()[0]),
+        () -> assertEquals("brightpath", dataSource.getDatabaseName()),
+        () -> assertEquals("secret", dataSource.getPassword()));
   }
 }

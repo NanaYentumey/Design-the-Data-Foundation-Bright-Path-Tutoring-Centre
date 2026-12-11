@@ -101,8 +101,10 @@ Expected answers:
 
 ## Running the Java layer
 
-Needs JDK 21 and Maven. The layer reads its connection from environment variables, so no
-credentials are stored in the code. In PowerShell:
+Needs JDK 21 or later and Maven 3.9 or later; the build checks both and says clearly if either is
+too old. Every plugin version is pinned, so the build is the same on any machine. The layer reads
+its connection from environment variables, so no credentials are stored in the code. In
+PowerShell:
 
 ```powershell
 $env:BRIGHTPATH_DB_URL = "jdbc:postgresql://localhost:5432/brightpath"
@@ -131,8 +133,24 @@ $env:BRIGHTPATH_TEST_DB_PASSWORD = "change-me"
 mvn -f java/pom.xml verify
 ```
 
-That runs 113 tests, including the demo itself. The coverage report is written to
-`java/target/site/jacoco/index.html`.
+That runs 122 tests, including the demo, whose complete output is checked line by line. The
+coverage report is written to `java/target/site/jacoco/index.html`.
+
+#### Checking that the tests catch bugs
+
+Coverage only shows which code the tests ran, not whether they would notice it being wrong.
+Mutation testing (PIT, as AmaliTech §9 suggests) checks that: it plants small bugs in the code,
+one at a time, and reruns the tests against each. It takes about 10 minutes, so it is not part
+of the normal build. With the test-database variables set:
+
+```powershell
+mvn -f java/pom.xml test-compile org.pitest:pitest-maven:mutationCoverage
+```
+
+The report is written to `java/target/pit-reports/index.html`. The last run planted 166 bugs and
+the tests caught 162 (test strength 99%). The 4 left cannot be caught by design: three guard
+lines that can never run (an INSERT that returns no row, a session missing straight after it was
+saved), and one change to a value the code reads but never uses.
 
 ### How the Java layer is built
 
