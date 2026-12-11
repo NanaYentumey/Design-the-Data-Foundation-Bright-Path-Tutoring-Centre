@@ -18,6 +18,7 @@ The data foundation for a one-to-one tutoring centre that is about to add group 
   - [Create, read, update and delete](#create-read-update-and-delete)
   - [Checking that the tests catch bugs](#checking-that-the-tests-catch-bugs)
   - [How the Java layer is built](#how-the-java-layer-is-built)
+- [How the work was committed](#how-the-work-was-committed)
 
 ## Where each deliverable is
 
@@ -32,7 +33,7 @@ The data foundation for a one-to-one tutoring centre that is about to add group 
 | Improvement beyond the brief | [`db/04_billing_statement.sql`](db/04_billing_statement.sql) (rationale in `MODEL.md` §13) |
 | Java data-access layer for two entities, full CRUD | [`StudentRepository`](java/src/main/java/com/amalitech/brightpath/student/StudentRepository.java) and [`SessionRepository`](java/src/main/java/com/amalitech/brightpath/session/SessionRepository.java), with their JDBC classes ([method map](#create-read-update-and-delete)) |
 | Runnable demo from plain Java | [`Demo.java`](java/src/main/java/com/amalitech/brightpath/Demo.java): `mvn -f java/pom.xml compile exec:java` |
-| Tests | [`java/src/test/`](java/src/test/): 122 tests, plus [mutation testing](#checking-that-the-tests-catch-bugs) |
+| Tests | [`java/src/test/`](java/src/test/): 130 tests, plus [mutation testing](#checking-that-the-tests-catch-bugs); results of the last runs in [`docs/evidence/`](docs/evidence/) |
 
 The original starter files (`data/`, `BUSINESS_QUESTIONS.md`) are unchanged.
 
@@ -152,24 +153,32 @@ $env:BRIGHTPATH_TEST_DB_PASSWORD = "change-me"
 mvn -f java/pom.xml verify
 ```
 
-That runs 122 tests, including the demo, whose complete output is checked line by line. The
-coverage report is written to `java/target/site/jacoco/index.html`.
+That runs 130 tests, including the demo, whose complete output is checked line by line. The
+tests find the `db/` scripts from where they were compiled, so the command works from any folder.
+The coverage report is written to `java/target/site/jacoco/index.html`. The summary of the last
+run is in [`docs/evidence/test-summary.txt`](docs/evidence/test-summary.txt).
 
 ### Checking that the tests catch bugs
 
 Coverage only shows which code the tests ran, not whether they would notice it being wrong.
-Mutation testing (PIT, as AmaliTech §9 suggests) checks that: it plants small bugs in the code,
-one at a time, and reruns the tests against each. It takes about 10 minutes, so it is not part
-of the normal build. With the test-database variables set:
+Mutation testing (PIT, as §9 "Test-Driven Development" of the *AmaliTech Coding Standards, Java
+Edition* suggests) checks that: it plants small bugs in the code, one at a time, and reruns the
+tests against each. It takes about 10 minutes, so it is not part of the normal build. With the
+test-database variables set:
 
 ```powershell
 mvn -f java/pom.xml test-compile org.pitest:pitest-maven:mutationCoverage
 ```
 
-The report is written to `java/target/pit-reports/index.html`. The last run planted 166 bugs and
-the tests caught 162 (test strength 99%). The 4 left cannot be caught by design: three guard
-lines that can never run (an INSERT that returns no row, a session missing straight after it was
-saved), and one change to a value the code reads but never uses.
+The report is written to `java/target/pit-reports/index.html`. `Demo` and the `demo` package
+are left out: they only wire the layer together and print the walkthrough, and `DemoTest` already
+checks that output line by line. The mutations are spent on the code that enforces the rules.
+
+The last run planted 123 bugs and the tests caught 119 (97%; test strength 99%). The 4 left
+cannot be caught by design: three guard lines that can never run (an INSERT that returns no row,
+a session missing straight after it was saved), and one change to a value the code reads but
+never uses. The full summary, with the command and date, is in
+[`docs/evidence/pit-summary.txt`](docs/evidence/pit-summary.txt).
 
 ### How the Java layer is built
 
@@ -197,7 +206,26 @@ saved), and one change to a value the code reads but never uses.
   `RecordNotFoundException` means the id named nothing. All keep the original error as their
   cause. A new database rule is one more entry in `KnownErrorRules`; `SqlErrorTranslator` is
   given that list and never changes for a new rule.
+- **Bad input is refused at the door.** Every public constructor and method refuses `null` at
+  once with a `NullPointerException` naming the field. A value that is there but wrong, such as
+  a blank name or a slot of zero minutes, gets an `IllegalArgumentException` with our own message.
+- **Errors are logged once, at the top.** Nothing in the layer logs or prints an error: it
+  throws, with the cause attached, and the caller decides. `Demo.main` is the one boundary. It
+  catches a `MissingSettingException` or a `BrightPathException`, logs it once with
+  `System.Logger` at `ERROR`, cause included, and exits with status 1. Anything else is a bug
+  and is left to show its full stack trace. The demo's expected refusals are not errors, so
+  `ConsoleReport` prints them as part of the walkthrough.
 - **Session changes never rewrite history.** `Session` decides which changes are allowed, and
   `SessionStatus` says which attendance each state can take, so these rules are tested without a
   database. `reschedule` creates a new session linked to the old. Only a scheduled, untouched
   session that replaced nothing can be deleted, as a booking made in error.
+
+## How the work was committed
+
+The lab asks for the data model to be committed before the schema. Oldest first:
+
+1. `9c751ff`: the starter brief, business questions and raw CSV exports, unchanged
+2. `91d4372`: `MODEL.md` alone (conceptual and logical ERDs, ambiguity log)
+3. `ed9d254`: the schema, built from that model
+
+Run `git log --reverse --oneline` to see the full order.

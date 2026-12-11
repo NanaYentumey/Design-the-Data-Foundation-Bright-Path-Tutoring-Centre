@@ -1,0 +1,22 @@
+Command: mvn -f java/pom.xml test-compile org.pitest:pitest-maven:mutationCoverage
+Run at:  2026-12-11T14:42Z (UTC)
+Tools:   PIT 1.30.2 with pitest-junit5-plugin 1.2.3, Java 21.0.13, Maven 3.10.1
+Scope:   com.amalitech.brightpath.*, except Demo and the demo package (see README)
+
+PIT's own summary:
+  >> Line Coverage (for mutated classes only): 275/276 (99%)
+  >> 45 tests examined
+  >> Generated 123 mutations Killed 119 (97%)
+  >> Mutations with no coverage 3. Test strength 99%
+  >> Ran 226 tests (1.84 tests per mutation)
+
+The 4 mutants not killed:
+  NO_COVERAGE JdbcStudentRepository.lambda$create$1, line 53 (NullReturnValsMutator)
+  NO_COVERAGE SessionStatements.lambda$insertSession$3, line 71 (NullReturnValsMutator)
+  NO_COVERAGE SessionStatements.lambda$loadSession$4, line 107 (NullReturnValsMutator)
+  SURVIVED    TransactionRunner.lambda$identifyStaff$0, line 63 (EmptyObjectReturnValsMutator)
+
+Why they stay:
+  The three NO_COVERAGE lines are guards that can never run: an INSERT ... RETURNING that
+  returns no row, and a session missing straight after it was saved in the same transaction.
+  The SURVIVED mutant empties a value that is read but never used afterwards.

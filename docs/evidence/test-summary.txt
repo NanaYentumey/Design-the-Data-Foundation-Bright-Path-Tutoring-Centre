@@ -1,0 +1,21 @@
+Command: mvn -f java/pom.xml clean verify
+Run at:  2026-12-11T14:48Z (UTC)
+Against: a throwaway PostgreSQL 19 test database, rebuilt from db/ before each test
+Tools:   Java 21.0.13, Maven 3.10.1
+
+Tests per class (from Maven Surefire):
+  config.DatabaseSettingsTest          Tests run: 8, Failures: 0, Errors: 0, Skipped: 0
+  demo.ConsoleReportTest               Tests run: 6, Failures: 0, Errors: 0, Skipped: 0
+  DemoTest                             Tests run: 3, Failures: 0, Errors: 0, Skipped: 0
+  jdbc.SqlErrorTranslatorTest          Tests run: 15, Failures: 0, Errors: 0, Skipped: 0
+  jdbc.TransactionRunnerTest           Tests run: 4, Failures: 0, Errors: 0, Skipped: 0
+  session.BookingTest                  Tests run: 13, Failures: 0, Errors: 0, Skipped: 0
+  session.JdbcSessionRepositoryTest    Tests run: 28, Failures: 0, Errors: 0, Skipped: 0
+  session.SessionTest                  Tests run: 28, Failures: 0, Errors: 0, Skipped: 0
+  student.JdbcStudentRepositoryTest    Tests run: 20, Failures: 0, Errors: 0, Skipped: 0
+  student.StudentNameTest              Tests run: 5, Failures: 0, Errors: 0, Skipped: 0
+
+Total: Tests run: 130, Failures: 0, Errors: 0, Skipped: 0
+Build: BUILD SUCCESS
+
+Coverage (JaCoCo): branches 50/50 (100%), lines 398/412 (96.6%)
