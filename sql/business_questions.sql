@@ -1,12 +1,12 @@
 -- Bright Path Tutoring Centre: answers to BUSINESS_QUESTIONS.md.
 -- Today is 2025-02-28, so "last month" is February 2025. Each query names its period once, in a
--- CTE, instead of repeating dates. Expected results (checked independently against the CSV
--- exports, with session 40 left out) are in the comment above each query.
+-- CTE, instead of repeating dates. Each query starts with a one-line note on what it does, then
+-- the details and its expected result (checked independently against the CSV exports, with
+-- session 40 left out).
 
 SET search_path = brightpath, public;
 
--- Q1. Counts each tutor's delivered sessions in February, starting from every tutor so that a
---     tutor with none still appears with 0.
+-- Q1: Sessions each tutor delivered in February, with tutors who delivered none shown as 0.
 --     Delivered = COMPLETED with at least one student who attended (a no-show is not delivered).
 --     The period and status filters sit in the ON clause: in WHERE they would drop Ms Owusu.
 --     Expected: Mr Adjei 13, Mr Tetteh 12, Ms Bonsu 7, Ms Owusu 0.
@@ -29,9 +29,9 @@ LEFT JOIN session delivered
 GROUP BY t.tutor_id, t.display_name
 ORDER BY sessions_delivered DESC, tutor;
 
--- Q2. Totals February revenue by subject: each attended student in a completed session, charged
---     at the rate in force on the session date for the session's length (charge_for rounds each
---     lesson, exactly as the family statements do, so the two always agree).
+-- Q2: February revenue by subject, each lesson charged at the rate in force on its date.
+--     Only attended students in completed sessions are billed. charge_for rounds each lesson,
+--     exactly as the family statements do, so the two always agree.
 --     One row per attended student before the SUM; each date matches exactly one rate period,
 --     so nothing is counted twice.
 --     Expected: English 700.00, Science 620.00, French 440.00, Maths 340.00.
@@ -61,7 +61,7 @@ JOIN subject su ON su.subject_id = b.subject_id
 GROUP BY su.subject_id, su.name
 ORDER BY revenue_ghs DESC, subject;
 
--- Q3. Lists students with two or more February sessions they cancelled or missed (no-show).
+-- Q3: Students with two or more February sessions they cancelled or missed (no-show).
 --     Rescheduled sessions are not counted: the student still took the lesson later.
 --     Expected: Selorm Agbeko, 2 no-shows + 2 cancellations = 4. Nobody else reaches 2.
 WITH period AS (
@@ -82,8 +82,8 @@ GROUP BY st.student_id, st.full_name
 HAVING count(*) >= 2
 ORDER BY missed_total DESC, student;
 
--- Q4. Rebuilds the full history of Abena Osei's Science session that took place on 2025-02-19:
---     every session it replaced, oldest first, with the rate in force on each date and the
+-- Q4: The full reschedule history of Abena Osei's 19 Feb Science session, and what she paid.
+--     Every session it replaced, oldest first, with the rate in force on each date and the
 --     amount charged for the one that took place.
 --     Expected: 36 (12 Feb 18:00, RESCHEDULED, rate 50) -> 37 (13 Feb 18:00, RESCHEDULED, 50)
 --               -> 38 (19 Feb 18:00, COMPLETED, 60, charged 60.00). Mr Tetteh throughout.
@@ -122,7 +122,7 @@ JOIN student_rate_period rate
  AND rate.valid_during @> se.starts_at::date
 ORDER BY chain.step;
 
--- Q4 (audit). Lists every recorded change to the sessions in that same chain: who and when.
+-- Q4 (audit): Every recorded change to the sessions in that chain, with who made it and when.
 --     The seeded rows show the initial load; every later reschedule, cancellation or attendance
 --     change made through the application appears here with the staff member's id.
 WITH disputed_session AS (
@@ -151,7 +151,7 @@ JOIN change_record cr
  AND (cr.row_key ->> 'session_id')::int = chain.session_id
 ORDER BY cr.changed_at, cr.change_id;
 
--- Q5. Finds a student's hourly rate on a given date: the rate whose period contains the date.
+-- Q5: A student's hourly rate on a given date: the rate whose period contains that date.
 --     Example from the brief. Expected: Kojo Mensah on 2025-02-10 = 60.00 (the export's 70 is
 --     his rate from 15 Feb).
 WITH asked AS (

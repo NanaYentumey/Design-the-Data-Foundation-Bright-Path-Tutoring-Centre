@@ -15,6 +15,8 @@ The data foundation for a one-to-one tutoring centre that is about to add group 
 - [Setting up](#setting-up)
 - [Running the SQL](#running-the-sql)
 - [Running the Java layer](#running-the-java-layer)
+  - [Create, read, update and delete](#create-read-update-and-delete)
+  - [Checking that the tests catch bugs](#checking-that-the-tests-catch-bugs)
   - [How the Java layer is built](#how-the-java-layer-is-built)
 
 ## Where each deliverable is
@@ -28,7 +30,9 @@ The data foundation for a one-to-one tutoring centre that is about to add group 
 | SQL answers to the business questions | [`sql/business_questions.sql`](sql/business_questions.sql) |
 | Proof the rule holds | [`sql/rule_checks.sql`](sql/rule_checks.sql), [`sql/demo_double_booking.sql`](sql/demo_double_booking.sql) |
 | Improvement beyond the brief | [`db/04_billing_statement.sql`](db/04_billing_statement.sql) (rationale in `MODEL.md` §13) |
-| Java data-access layer, demo and tests | [`java/`](java/) |
+| Java data-access layer for two entities, full CRUD | [`StudentRepository`](java/src/main/java/com/amalitech/brightpath/student/StudentRepository.java) and [`SessionRepository`](java/src/main/java/com/amalitech/brightpath/session/SessionRepository.java), with their JDBC classes ([method map](#create-read-update-and-delete)) |
+| Runnable demo from plain Java | [`Demo.java`](java/src/main/java/com/amalitech/brightpath/Demo.java): `mvn -f java/pom.xml compile exec:java` |
+| Tests | [`java/src/test/`](java/src/test/): 122 tests, plus [mutation testing](#checking-that-the-tests-catch-bugs) |
 
 The original starter files (`data/`, `BUSINESS_QUESTIONS.md`) are unchanged.
 
@@ -113,15 +117,30 @@ $env:BRIGHTPATH_DB_PASSWORD = "change-me"
 mvn -f java/pom.xml compile exec:java
 ```
 
-The demo shows create, read, update and delete for students and sessions. It also shows these
-refusals:
-- a student named O'Brien stored safely
-- the export's double booking refused with `TutorDoubleBookedException`
-- a second student refused from a one-to-one session
-- a completed session that cannot be deleted
+The demo shows create, read, update and delete for students and sessions, including a student
+named O'Brien stored safely (the quote is a parameter, never part of the SQL). It also shows the
+database refusing four things:
+- deleting a student who has history (`ReferentialIntegrityException`)
+- the export's double booking: Mr Adjei for Kojo at 13:00 on 25 Feb (`TutorDoubleBookedException`)
+- a second student in a one-to-one session (`SessionFullException`)
+- deleting session 39, which already took place (`InvalidSessionChangeException`)
 
 It can be run again and again: its sessions end cancelled, rescheduled or removed, which frees the
 tutor's time. Each run adds two sessions to the history (one rescheduled, one cancelled).
+
+### Create, read, update and delete
+
+Each change has its own named operation, so the rules for it live in one place:
+
+| | Students (`StudentRepository`) | Sessions (`SessionRepository`) |
+|---|---|---|
+| **Create** | `create(NewStudent)` | `book(Booking)`: the session and its students together |
+| **Read** | `findById`, `findAll` | `findById` |
+| **Update** | `rename`, `moveToGuardian` (refused once booked), `deactivate` | `reschedule` (a new linked session), `markCompleted`, `cancel`, `recordAttendance` |
+| **Delete** | `deleteAddedInError` (refused once the student has history) | `deleteBookingMadeInError` (only an untouched scheduled session) |
+
+Deletes are deliberately narrow: history is never removed, so a student who leaves is
+deactivated and a session that is called off is cancelled.
 
 The tests rebuild a **separate** database before each test, chosen by their own variables so
 they can never touch the real data:
@@ -136,7 +155,7 @@ mvn -f java/pom.xml verify
 That runs 122 tests, including the demo, whose complete output is checked line by line. The
 coverage report is written to `java/target/site/jacoco/index.html`.
 
-#### Checking that the tests catch bugs
+### Checking that the tests catch bugs
 
 Coverage only shows which code the tests ran, not whether they would notice it being wrong.
 Mutation testing (PIT, as AmaliTech §9 suggests) checks that: it plants small bugs in the code,

@@ -341,6 +341,10 @@ The coming change is already in the model:
 - **Queries already count per participant.** Revenue (Q2), attendance (Q3) and the family
   statement need no change.
 - **Notes and attendance are per student,** so each student in a group gets their own.
+- **The Java layer already books groups.** A `Booking` carries a capacity and a list of students,
+  so `new Booking(slot, 3, students)` books a group with the same `book` call as a one-to-one
+  session. The demo books and removes a group of two, a Java test books a group up to its
+  capacity, and `sql/rule_checks.sql` check 6 shows the database refusing one student more.
 - **What remains is a business question, not a schema change:** whether group sessions are
   priced differently. If so, a rate dimension (for example rate per session type) is added to
   `student_rate`. Existing rows keep their meaning.
