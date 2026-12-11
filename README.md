@@ -131,7 +131,7 @@ $env:BRIGHTPATH_TEST_DB_PASSWORD = "change-me"
 mvn -f java/pom.xml verify
 ```
 
-That runs 105 tests, including the demo itself. The coverage report is written to
+That runs 111 tests, including the demo itself. The coverage report is written to
 `java/target/site/jacoco/index.html`.
 
 ### How the Java layer is built
@@ -141,7 +141,9 @@ That runs 105 tests, including the demo itself. The coverage report is written t
   class, and the error translator is passed into `TransactionRunner`. Only `Demo.main` wires the
   concrete classes together.
 - **One class, one job.** `JdbcSessionRepository` holds the operations, `SessionStatements` holds
-  the session SQL and row mapping, `Sql` runs statements, and `Session` holds the rules.
+  the session SQL and row mapping, `Sql` runs statements, and `Session` holds the rules. The demo
+  is split the same way: `StudentWalkthrough` and `SessionWalkthrough` are its two sections,
+  `ConsoleReport` prints them, and `Demo` only wires them together.
 - **SQL is safe from injection.** `Sql` runs only fixed statements with `?` placeholders and
   binds every value as a parameter. No SQL is ever built from input.
 - **No leaks.** `Sql` closes every statement and result set with try-with-resources, also on the

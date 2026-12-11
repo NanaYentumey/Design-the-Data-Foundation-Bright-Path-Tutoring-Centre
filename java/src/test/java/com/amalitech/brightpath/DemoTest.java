@@ -45,8 +45,8 @@ class DemoTest {
     ByteArrayOutputStream captured = new ByteArrayOutputStream();
     Transactions transactions = TestDatabase.createTransactions();
     try (PrintStream out = new PrintStream(captured, true, StandardCharsets.UTF_8)) {
-      new Demo(new JdbcStudentRepository(transactions), new JdbcSessionRepository(transactions),
-          out).runWalkthrough();
+      Demo.createDemo(new JdbcStudentRepository(transactions),
+          new JdbcSessionRepository(transactions), out).runWalkthrough();
     }
     return captured.toString(StandardCharsets.UTF_8);
   }
