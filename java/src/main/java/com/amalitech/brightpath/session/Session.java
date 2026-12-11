@@ -42,7 +42,7 @@ public record Session(
    * @throws InvalidSessionChangeException if the session is not scheduled
    */
   public void checkCanMoveTo(SessionStatus target) {
-    requireScheduled(target.describe());
+    requireScheduled(target.formatForSentence());
   }
 
   /**

@@ -83,7 +83,7 @@ public final class JdbcSessionRepository implements SessionRepository {
   }
 
   private Session changeStatusTo(int sessionId, SessionStatus target) {
-    String purpose = "mark session " + sessionId + " " + target.describe();
+    String purpose = "mark session " + sessionId + " " + target.formatForSentence();
     return runInSessionTransaction(purpose, statements -> {
       statements.loadAndLock(sessionId).checkCanMoveTo(target);
       statements.setStatus(sessionId, target);

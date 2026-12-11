@@ -29,7 +29,7 @@ public enum SessionStatus {
   }
 
   /** Returns the state's name as it reads in a sentence, for example "cancelled". */
-  public String describe() {
+  public String formatForSentence() {
     return name().toLowerCase(Locale.ROOT);
   }
 }

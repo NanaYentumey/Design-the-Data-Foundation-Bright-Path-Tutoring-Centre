@@ -48,8 +48,8 @@ class SessionTest {
   }
 
   @Test
-  void describe_returnsTheStatusAsALowerCaseWord() {
-    assertEquals("cancelled", SessionStatus.CANCELLED.describe());
+  void formatForSentence_returnsTheLowerCaseName() {
+    assertEquals("cancelled", SessionStatus.CANCELLED.formatForSentence());
   }
 
   @Test
