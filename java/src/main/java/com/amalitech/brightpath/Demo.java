@@ -67,7 +67,7 @@ public final class Demo {
       PrintStream out) {
     ConsoleReport report = new ConsoleReport(out);
     return new Demo(new StudentWalkthrough(students, report),
-        new SessionWalkthrough(sessions, students, report));
+        new SessionWalkthrough(sessions, report));
   }
 
   /** Runs the student section, then the session section. */
