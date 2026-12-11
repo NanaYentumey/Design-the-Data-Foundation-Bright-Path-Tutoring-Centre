@@ -12,6 +12,7 @@ import com.amalitech.brightpath.error.ReferentialIntegrityException;
 import com.amalitech.brightpath.error.SessionFullException;
 import com.amalitech.brightpath.error.TutorDoubleBookedException;
 import java.sql.SQLException;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.postgresql.util.PSQLException;
 import org.postgresql.util.PSQLState;
@@ -99,8 +100,18 @@ class SqlErrorTranslatorTest {
     assertTrue(translated.getMessage().startsWith("Could not book a session: boom"));
   }
 
+  @Test
+  void translateDatabaseError_usesOnlyTheRulesItWasGiven() {
+    ErrorRule anyCheck = new ErrorRule("23514", anyConstraint -> true, SessionFullException::new);
+    SqlErrorTranslator translator = new SqlErrorTranslator(List.of(anyCheck));
+
+    assertInstanceOf(SessionFullException.class, translator.translateDatabaseError(
+        createServerError("23514", "a_rule_added_later"), "book a session"));
+  }
+
   private static DataAccessException translateBookingFailure(SQLException failure) {
-    return new SqlErrorTranslator().translateDatabaseError(failure, "book a session");
+    return new SqlErrorTranslator(KnownErrorRules.ALL)
+        .translateDatabaseError(failure, "book a session");
   }
 
   private static PSQLException createServerError(String sqlState, String constraint) {

@@ -6,6 +6,7 @@ import com.amalitech.brightpath.error.InvalidSessionChangeException;
 import com.amalitech.brightpath.error.ReferentialIntegrityException;
 import com.amalitech.brightpath.error.SessionFullException;
 import com.amalitech.brightpath.error.TutorDoubleBookedException;
+import com.amalitech.brightpath.jdbc.KnownErrorRules;
 import com.amalitech.brightpath.jdbc.SqlErrorTranslator;
 import com.amalitech.brightpath.jdbc.TransactionRunner;
 import com.amalitech.brightpath.jdbc.Transactions;
@@ -67,7 +68,7 @@ public final class Demo {
   public static void main(String[] args) {
     DatabaseSettings settings = DatabaseSettings.readFromEnvironment(System.getenv());
     Transactions transactions = new TransactionRunner(settings.createDataSource(),
-        () -> CENTRE_MANAGER, new SqlErrorTranslator());
+        () -> CENTRE_MANAGER, new SqlErrorTranslator(KnownErrorRules.ALL));
     new Demo(new JdbcStudentRepository(transactions), new JdbcSessionRepository(transactions),
         System.out).runWalkthrough();
   }

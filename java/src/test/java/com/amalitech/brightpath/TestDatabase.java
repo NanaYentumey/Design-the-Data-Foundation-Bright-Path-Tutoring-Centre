@@ -1,6 +1,7 @@
 package com.amalitech.brightpath;
 
 import com.amalitech.brightpath.config.DatabaseSettings;
+import com.amalitech.brightpath.jdbc.KnownErrorRules;
 import com.amalitech.brightpath.jdbc.SqlErrorTranslator;
 import com.amalitech.brightpath.jdbc.TransactionRunner;
 import com.amalitech.brightpath.jdbc.Transactions;
@@ -48,7 +49,8 @@ public final class TestDatabase {
 
   /** Returns transactions run on behalf of the centre manager. */
   public static Transactions createTransactions() {
-    return new TransactionRunner(DATA_SOURCE, () -> CENTRE_MANAGER, new SqlErrorTranslator());
+    return new TransactionRunner(DATA_SOURCE, () -> CENTRE_MANAGER,
+        new SqlErrorTranslator(KnownErrorRules.ALL));
   }
 
   /** Returns the test data source. */

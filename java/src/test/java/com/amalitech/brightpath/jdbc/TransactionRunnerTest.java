@@ -55,7 +55,7 @@ class TransactionRunnerTest {
   @Test
   void runInTransaction_refusesAnUnknownStaffMember() {
     Transactions unknownStaff = new TransactionRunner(TestDatabase.getDataSource(),
-        () -> UNKNOWN_STAFF, new SqlErrorTranslator());
+        () -> UNKNOWN_STAFF, new SqlErrorTranslator(KnownErrorRules.ALL));
 
     assertThrows(ReferentialIntegrityException.class, () -> unknownStaff.runInTransaction(
         "cancel a session", sql -> sql.changeRows(CANCEL_SESSION, SEEDED_SESSION)));
@@ -64,7 +64,7 @@ class TransactionRunnerTest {
   @Test
   void runInTransaction_keepsARollbackFailureAlongsideTheOriginalError() {
     Transactions runner = new TransactionRunner(createDataSourceWhoseRollbackFails(), () -> 1,
-        new SqlErrorTranslator());
+        new SqlErrorTranslator(KnownErrorRules.ALL));
     IllegalStateException failure = new IllegalStateException("work failed");
 
     IllegalStateException thrown = assertThrows(IllegalStateException.class,

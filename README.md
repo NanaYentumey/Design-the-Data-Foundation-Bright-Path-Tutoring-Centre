@@ -153,7 +153,7 @@ That runs 105 tests, including the demo itself. The coverage report is written t
   `TutorDoubleBookedException`, `SessionFullException`, `MissingRateException`,
   `GuardianChangeRefusedException`, `ReferentialIntegrityException`. Rules checked in Java raise
   `RecordNotFoundException` and `InvalidSessionChangeException`. A new rule is one more entry in
-  `SqlErrorTranslator`'s table.
+  `KnownErrorRules`; `SqlErrorTranslator` is given that list and never changes for a new rule.
 - **Session changes never rewrite history.** `Session` decides which changes are allowed, and
   `SessionStatus` says which attendance each state can take, so these rules are tested without a
   database. `reschedule` creates a new session linked to the old. Only a scheduled, untouched
