@@ -34,7 +34,7 @@ public final class TransactionRunner implements Transactions {
   }
 
   @Override
-  public <T> T inTransaction(String purpose, SqlWork<T> work) {
+  public <T> T runInTransaction(String purpose, SqlWork<T> work) {
     try (Connection connection = dataSource.getConnection()) {
       connection.setAutoCommit(false);
       return commitOrRollBack(connection, work);

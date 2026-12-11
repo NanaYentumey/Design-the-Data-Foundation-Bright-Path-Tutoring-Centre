@@ -30,8 +30,8 @@ class JdbcStudentRepositoryTest {
 
   @BeforeEach
   void resetDatabase() {
-    TestDatabase.reset();
-    students = new JdbcStudentRepository(TestDatabase.transactions());
+    TestDatabase.resetToSeedData();
+    students = new JdbcStudentRepository(TestDatabase.createTransactions());
   }
 
   @Test
@@ -59,7 +59,7 @@ class JdbcStudentRepositoryTest {
     Student created = students.create(new StudentDetails(hostileName, OSEI_FAMILY));
 
     assertEquals(hostileName, students.findById(created.id()).orElseThrow().fullName());
-    assertEquals(SEEDED_STUDENTS + 1, TestDatabase.number(COUNT_STUDENTS));
+    assertEquals(SEEDED_STUDENTS + 1, TestDatabase.queryNumber(COUNT_STUDENTS));
   }
 
   @Test
@@ -115,7 +115,7 @@ class JdbcStudentRepositoryTest {
   void update_isRecordedAgainstTheStaffMember() {
     students.update(ABENA_OSEI, new StudentDetails("Abena A. Osei", OSEI_FAMILY));
 
-    assertEquals(1, TestDatabase.number("""
+    assertEquals(1, TestDatabase.queryNumber("""
         SELECT count(*) FROM change_record
         WHERE table_name = 'student' AND action = 'UPDATE'
           AND row_key ->> 'student_id' = ?::text

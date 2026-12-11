@@ -27,48 +27,48 @@ class TransactionRunnerTest {
 
   @BeforeEach
   void resetDatabase() {
-    TestDatabase.reset();
+    TestDatabase.resetToSeedData();
   }
 
   @Test
-  void inTransaction_commitsWorkThatSucceeds() {
-    TestDatabase.transactions().inTransaction("add a subject",
+  void runInTransaction_commitsWorkThatSucceeds() {
+    TestDatabase.createTransactions().runInTransaction("add a subject",
         sql -> sql.update(ADD_SUBJECT, "Art"));
 
-    assertEquals(1, TestDatabase.number(COUNT_ART));
+    assertEquals(1, TestDatabase.queryNumber(COUNT_ART));
   }
 
   @Test
-  void inTransaction_rollsBackWorkThatFails() {
+  void runInTransaction_rollsBackWorkThatFails() {
     IllegalStateException failure = new IllegalStateException("stop after the insert");
 
     IllegalStateException thrown = assertThrows(IllegalStateException.class,
-        () -> TestDatabase.transactions().inTransaction("add a subject", sql -> {
+        () -> TestDatabase.createTransactions().runInTransaction("add a subject", sql -> {
           sql.update(ADD_SUBJECT, "Art");
           throw failure;
         }));
 
     assertSame(failure, thrown);
-    assertEquals(0, TestDatabase.number(COUNT_ART));
+    assertEquals(0, TestDatabase.queryNumber(COUNT_ART));
   }
 
   @Test
-  void inTransaction_refusesAnUnknownStaffMember() {
-    Transactions unknownStaff = new TransactionRunner(TestDatabase.dataSource(),
+  void runInTransaction_refusesAnUnknownStaffMember() {
+    Transactions unknownStaff = new TransactionRunner(TestDatabase.getDataSource(),
         () -> UNKNOWN_STAFF, new SqlErrorTranslator());
 
-    assertThrows(ReferentialIntegrityException.class, () -> unknownStaff.inTransaction(
+    assertThrows(ReferentialIntegrityException.class, () -> unknownStaff.runInTransaction(
         "cancel a session", sql -> sql.update(CANCEL_SESSION, SEEDED_SESSION)));
   }
 
   @Test
-  void inTransaction_keepsARollbackFailureAlongsideTheOriginalError() {
-    Transactions runner = new TransactionRunner(dataSourceWhoseRollbackFails(), () -> 1,
+  void runInTransaction_keepsARollbackFailureAlongsideTheOriginalError() {
+    Transactions runner = new TransactionRunner(createDataSourceWhoseRollbackFails(), () -> 1,
         new SqlErrorTranslator());
     IllegalStateException failure = new IllegalStateException("work failed");
 
     IllegalStateException thrown = assertThrows(IllegalStateException.class,
-        () -> runner.inTransaction("do work", sql -> {
+        () -> runner.runInTransaction("do work", sql -> {
           throw failure;
         }));
 
@@ -77,14 +77,14 @@ class TransactionRunnerTest {
   }
 
   /** A data source whose connections accept everything except rollback, which fails. */
-  private static DataSource dataSourceWhoseRollbackFails() {
-    ResultSet noRows = proxy(ResultSet.class, null);
-    PreparedStatement statement = proxy(PreparedStatement.class, noRows);
-    Connection connection = proxy(Connection.class, statement);
-    return proxy(DataSource.class, connection);
+  private static DataSource createDataSourceWhoseRollbackFails() {
+    ResultSet noRows = createProxy(ResultSet.class, null);
+    PreparedStatement statement = createProxy(PreparedStatement.class, noRows);
+    Connection connection = createProxy(Connection.class, statement);
+    return createProxy(DataSource.class, connection);
   }
 
-  private static <T> T proxy(Class<T> type, Object returned) {
+  private static <T> T createProxy(Class<T> type, Object returned) {
     return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type},
         (target, method, arguments) -> {
           if (method.getName().equals("rollback")) {

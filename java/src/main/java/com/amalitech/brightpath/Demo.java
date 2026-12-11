@@ -65,82 +65,86 @@ public final class Demo {
    * @param args not used
    */
   public static void main(String[] args) {
-    DatabaseSettings settings = DatabaseSettings.fromEnvironment(System.getenv());
-    Transactions transactions = new TransactionRunner(settings.toDataSource(),
+    DatabaseSettings settings = DatabaseSettings.readFromEnvironment(System.getenv());
+    Transactions transactions = new TransactionRunner(settings.createDataSource(),
         () -> CENTRE_MANAGER, new SqlErrorTranslator());
     new Demo(new JdbcStudentRepository(transactions), new JdbcSessionRepository(transactions),
-        System.out).run();
+        System.out).runWalkthrough();
   }
 
   /** Runs the whole walkthrough. */
-  public void run() {
+  public void runWalkthrough() {
     showStudents();
     showSessions();
   }
 
   private void showStudents() {
-    heading("Students: create, read, update, delete");
+    printHeading("Students: create, read, update, delete");
     List<Student> everyone = students.findAll();
-    say("There are %d students; the first is %s", everyone.size(), everyone.getFirst());
+    printLine("There are %d students; the first is %s", everyone.size(), everyone.getFirst());
 
     int guardianId = everyone.getFirst().guardianId();
     Student created = students.create(new StudentDetails("Aoife O'Brien", guardianId));
-    say("Created %s (the quote in the name is safe: it is a parameter)", created);
-    say("Read it back: %s", students.findById(created.id()).orElseThrow());
-    say("Updated: %s",
+    printLine("Created %s (the quote in the name is safe: it is a parameter)", created);
+    printLine("Read it back: %s", students.findById(created.id()).orElseThrow());
+    printLine("Updated: %s",
         students.update(created.id(), new StudentDetails("Aoife O'Brien-Mensah", guardianId)));
     students.delete(created.id());
-    say("Deleted; finding it again gives %s", students.findById(created.id()));
+    printLine("Deleted; finding it again gives %s", students.findById(created.id()));
 
     Student withHistory = everyone.getFirst();
-    attempt("Delete " + withHistory.fullName() + ", who has sessions",
+    showExpectedRefusal("Delete " + withHistory.fullName() + ", who has sessions",
         ReferentialIntegrityException.class, () -> students.delete(withHistory.id()));
   }
 
   private void showSessions() {
-    heading("Sessions: the rule, create, read, update, delete");
+    printHeading("Sessions: the rule, create, read, update, delete");
     Session existing = sessions.findById(CLASHING_SESSION).orElseThrow();
-    say("Session 39: %s", existing);
+    printLine("Session 39: %s", existing);
     int studentId = existing.participants().getFirst().studentId();
     int otherStudentId = students.findAll().getLast().id();
     showTheRule(existing.slot(), studentId, otherStudentId);
-    showOneToOneLifecycle(nextWeek(existing.slot()), studentId);
+    showOneToOneLifecycle(createSlotNextWeek(existing.slot()), studentId);
     showGroupBookingMadeInError(existing.slot(), studentId, otherStudentId);
   }
 
   private void showTheRule(Slot takenSlot, int studentId, int otherStudentId) {
-    attempt("Book the same tutor for another student at the same time (export session 40)",
+    showExpectedRefusal(
+        "Book the same tutor for another student at the same time (export session 40)",
         TutorDoubleBookedException.class,
-        () -> sessions.book(Booking.oneToOne(takenSlot, otherStudentId)));
-    attempt("Put two students into a one-to-one session", SessionFullException.class,
-        () -> sessions.book(new Booking(nextWeek(takenSlot), 1,
+        () -> sessions.book(Booking.createOneToOne(takenSlot, otherStudentId)));
+    showExpectedRefusal("Put two students into a one-to-one session", SessionFullException.class,
+        () -> sessions.book(new Booking(createSlotNextWeek(takenSlot), 1,
             List.of(studentId, otherStudentId))));
   }
 
   private void showOneToOneLifecycle(Slot freeSlot, int studentId) {
-    Session booked = sessions.book(Booking.oneToOne(freeSlot, studentId));
-    say("Booked: %s", booked);
+    Session booked = sessions.book(Booking.createOneToOne(freeSlot, studentId));
+    printLine("Booked: %s", booked);
     Session moved = sessions.reschedule(booked.id(), booked.slot().startsAt().plusDays(1));
-    say("Rescheduled to a new session %d, which replaces %s", moved.id(),
+    printLine("Rescheduled to a new session %d, which replaces %s", moved.id(),
         moved.replacedSession().orElseThrow());
-    say("The old one is now %s", sessions.findById(booked.id()).orElseThrow().status());
+    printLine("The old one is now %s", sessions.findById(booked.id()).orElseThrow().status());
     Participant cancelled = new Participant(studentId, Attendance.CANCELLED);
-    say("Attendance recorded: %s", sessions.recordAttendance(moved.id(), cancelled).participants());
-    say("Cancelled: %s", sessions.cancel(moved.id()).status());
+    printLine("Attendance recorded: %s",
+        sessions.recordAttendance(moved.id(), cancelled).participants());
+    printLine("Cancelled: %s", sessions.cancel(moved.id()).status());
   }
 
   private void showGroupBookingMadeInError(Slot takenSlot, int studentId, int otherStudentId) {
-    Slot groupSlot = takenSlot.movedTo(takenSlot.startsAt().plusDays(GROUP_DAY));
+    Slot groupSlot = takenSlot.copyWithStart(takenSlot.startsAt().plusDays(GROUP_DAY));
     Session group = sessions.book(
         new Booking(groupSlot, GROUP_OF_TWO, List.of(studentId, otherStudentId)));
-    say("Booked a group session for two: %s", group.participants());
+    printLine("Booked a group session for two: %s", group.participants());
     sessions.deleteBookingMadeInError(group.id());
-    say("Removed it as booked in error; finding it again gives %s", sessions.findById(group.id()));
-    attempt("Remove session 39, which already took place", InvalidSessionChangeException.class,
+    printLine("Removed it as booked in error; finding it again gives %s",
+        sessions.findById(group.id()));
+    showExpectedRefusal("Remove session 39, which already took place",
+        InvalidSessionChangeException.class,
         () -> sessions.deleteBookingMadeInError(CLASHING_SESSION));
   }
 
-  private static Slot nextWeek(Slot slot) {
+  private static Slot createSlotNextWeek(Slot slot) {
     return new Slot(slot.tutorId(), slot.subjectId(), slot.startsAt().plusWeeks(1), ONE_HOUR);
   }
 
@@ -148,29 +152,29 @@ public final class Demo {
    * Runs an action the database should refuse with exactly this exception. Any other failure,
    * such as a lost connection, is not an expected refusal and travels up unchanged.
    */
-  private void attempt(String description, Class<? extends DataAccessException> expected,
-      Runnable action) {
+  private void showExpectedRefusal(String description,
+      Class<? extends DataAccessException> expected, Runnable action) {
     try {
       action.run();
-      say("UNEXPECTED: \"%s\" was allowed", description);
+      printLine("UNEXPECTED: \"%s\" was allowed", description);
     } catch (DataAccessException refusal) {
       if (!expected.isInstance(refusal)) {
         throw refusal;
       }
-      say("Refused as expected: %s%n    -> %s: %s", description,
-          refusal.getClass().getSimpleName(), firstLine(refusal.getMessage()));
+      printLine("Refused as expected: %s%n    -> %s: %s", description,
+          refusal.getClass().getSimpleName(), extractFirstLine(refusal.getMessage()));
     }
   }
 
-  private static String firstLine(String message) {
+  private static String extractFirstLine(String message) {
     return message.lines().findFirst().orElse(message);
   }
 
-  private void heading(String title) {
+  private void printHeading(String title) {
     out.printf("%n== %s ==%n", title);
   }
 
-  private void say(String format, Object... values) {
+  private void printLine(String format, Object... values) {
     out.printf(format + "%n", values);
   }
 }

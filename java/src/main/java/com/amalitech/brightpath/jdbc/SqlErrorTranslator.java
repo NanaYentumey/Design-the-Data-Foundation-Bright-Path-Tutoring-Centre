@@ -46,7 +46,7 @@ public final class SqlErrorTranslator {
    */
   public DataAccessException translate(SQLException failure, String purpose) {
     String message = "Could not " + purpose + ": " + failure.getMessage();
-    String constraint = constraintName(failure);
+    String constraint = readConstraintName(failure);
     return RULES.stream()
         .filter(rule -> rule.matches(failure.getSQLState(), constraint))
         .findFirst()
@@ -54,7 +54,7 @@ public final class SqlErrorTranslator {
         .orElseGet(() -> new DataAccessException(message, failure));
   }
 
-  private String constraintName(SQLException failure) {
+  private String readConstraintName(SQLException failure) {
     if (failure instanceof PSQLException postgresFailure) {
       ServerErrorMessage detail = postgresFailure.getServerErrorMessage();
       return detail == null ? null : detail.getConstraint();

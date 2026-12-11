@@ -21,7 +21,8 @@ class SqlErrorTranslatorTest {
 
   @Test
   void doubleBookingRule_becomesTutorDoubleBooked() {
-    DataAccessException translated = translate(serverError("23P01", "tutor_not_double_booked"));
+    DataAccessException translated =
+        translate(createServerError("23P01", "tutor_not_double_booked"));
 
     assertInstanceOf(TutorDoubleBookedException.class, translated);
   }
@@ -29,49 +30,49 @@ class SqlErrorTranslatorTest {
   @Test
   void otherExclusionConstraint_staysGeneric() {
     assertEquals(DataAccessException.class,
-        translate(serverError("23P01", "some_other_rule")).getClass());
+        translate(createServerError("23P01", "some_other_rule")).getClass());
   }
 
   @Test
   void capacityRule_becomesSessionFull() {
     assertInstanceOf(SessionFullException.class,
-        translate(serverError("23514", "session_within_capacity")));
+        translate(createServerError("23514", "session_within_capacity")));
   }
 
   @Test
   void otherCheckConstraint_staysGeneric() {
     assertEquals(DataAccessException.class,
-        translate(serverError("23514", "student_full_name_check")).getClass());
+        translate(createServerError("23514", "student_full_name_check")).getClass());
   }
 
   @Test
   void rateRule_becomesMissingRate() {
     assertInstanceOf(MissingRateException.class,
-        translate(serverError("23514", "booking_has_rate")));
+        translate(createServerError("23514", "booking_has_rate")));
   }
 
   @Test
   void guardianRule_becomesGuardianChangeRefused() {
     assertInstanceOf(GuardianChangeRefusedException.class,
-        translate(serverError("23514", "student_guardian_fixed_once_booked")));
+        translate(createServerError("23514", "student_guardian_fixed_once_booked")));
   }
 
   @Test
   void foreignKeyViolation_becomesReferentialIntegrity() {
     assertInstanceOf(ReferentialIntegrityException.class,
-        translate(serverError("23503", "student_guardian_id_fkey")));
+        translate(createServerError("23503", "student_guardian_id_fkey")));
   }
 
   @Test
   void restrictForeignKey_becomesReferentialIntegrity() {
     assertInstanceOf(ReferentialIntegrityException.class,
-        translate(serverError("23001", "student_rate_student_id_fkey")));
+        translate(createServerError("23001", "student_rate_student_id_fkey")));
   }
 
   @Test
   void restrictWithoutAConstraint_staysGeneric() {
     assertEquals(DataAccessException.class,
-        translate(serverError("23001", null)).getClass());
+        translate(createServerError("23001", null)).getClass());
   }
 
   @Test
@@ -102,7 +103,7 @@ class SqlErrorTranslatorTest {
     return new SqlErrorTranslator().translate(failure, "book a session");
   }
 
-  private static PSQLException serverError(String sqlState, String constraint) {
+  private static PSQLException createServerError(String sqlState, String constraint) {
     String fields = "SERROR\0C" + sqlState + "\0Mrefused\0"
         + (constraint == null ? "" : "n" + constraint + "\0");
     return new PSQLException(new ServerErrorMessage(fields));

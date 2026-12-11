@@ -28,7 +28,7 @@ public record Booking(Slot slot, int capacity, List<Integer> studentIds) {
   }
 
   /** Returns a one-to-one booking for a single student. */
-  public static Booking oneToOne(Slot slot, int studentId) {
+  public static Booking createOneToOne(Slot slot, int studentId) {
     return new Booking(slot, ONE_TO_ONE, List.of(studentId));
   }
 }

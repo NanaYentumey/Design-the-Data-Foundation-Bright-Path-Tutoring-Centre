@@ -74,7 +74,7 @@ public final class Sql {
       try (ResultSet rows = prepared.executeQuery()) {
         List<T> mapped = new ArrayList<>();
         while (rows.next()) {
-          mapped.add(mapper.map(rows));
+          mapped.add(mapper.mapRow(rows));
         }
         return mapped;
       }

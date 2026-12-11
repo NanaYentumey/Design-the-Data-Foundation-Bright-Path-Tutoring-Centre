@@ -29,15 +29,15 @@ public record DatabaseSettings(String url, String user, String password) {
    * @return the settings
    * @throws IllegalStateException if the URL or user variable is missing or blank
    */
-  public static DatabaseSettings fromEnvironment(Map<String, String> environment) {
+  public static DatabaseSettings readFromEnvironment(Map<String, String> environment) {
     return new DatabaseSettings(
-        required(environment, URL_VARIABLE),
-        required(environment, USER_VARIABLE),
+        readRequiredVariable(environment, URL_VARIABLE),
+        readRequiredVariable(environment, USER_VARIABLE),
         environment.getOrDefault(PASSWORD_VARIABLE, ""));
   }
 
   /** Returns a data source that connects with these settings to the {@code brightpath} schema. */
-  public DataSource toDataSource() {
+  public DataSource createDataSource() {
     PGSimpleDataSource dataSource = new PGSimpleDataSource();
     dataSource.setURL(url);
     dataSource.setUser(user);
@@ -52,7 +52,7 @@ public record DatabaseSettings(String url, String user, String password) {
     return "DatabaseSettings[url=" + url + ", user=" + user + ", password=****]";
   }
 
-  private static String required(Map<String, String> environment, String name) {
+  private static String readRequiredVariable(Map<String, String> environment, String name) {
     String value = environment.get(name);
     if (value == null || value.isBlank()) {
       throw new IllegalStateException(

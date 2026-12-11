@@ -27,7 +27,7 @@ public record Slot(int tutorId, int subjectId, LocalDateTime startsAt, int durat
   }
 
   /** Returns the same tutor, subject and length at a different start time. */
-  public Slot movedTo(LocalDateTime newStart) {
+  public Slot copyWithStart(LocalDateTime newStart) {
     return new Slot(tutorId, subjectId, newStart, durationMinutes);
   }
 }

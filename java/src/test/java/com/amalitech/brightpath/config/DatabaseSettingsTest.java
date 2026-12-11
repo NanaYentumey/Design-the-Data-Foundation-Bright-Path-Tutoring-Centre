@@ -14,8 +14,8 @@ class DatabaseSettingsTest {
   private static final String URL = "jdbc:postgresql://localhost:5432/brightpath";
 
   @Test
-  void fromEnvironment_readsAllThreeVariables() {
-    DatabaseSettings settings = DatabaseSettings.fromEnvironment(Map.of(
+  void readFromEnvironment_readsAllThreeVariables() {
+    DatabaseSettings settings = DatabaseSettings.readFromEnvironment(Map.of(
         DatabaseSettings.URL_VARIABLE, URL,
         DatabaseSettings.USER_VARIABLE, "brightpath",
         DatabaseSettings.PASSWORD_VARIABLE, "secret"));
@@ -24,24 +24,24 @@ class DatabaseSettingsTest {
   }
 
   @Test
-  void fromEnvironment_allowsNoPassword() {
-    DatabaseSettings settings = DatabaseSettings.fromEnvironment(Map.of(
+  void readFromEnvironment_allowsNoPassword() {
+    DatabaseSettings settings = DatabaseSettings.readFromEnvironment(Map.of(
         DatabaseSettings.URL_VARIABLE, URL, DatabaseSettings.USER_VARIABLE, "brightpath"));
 
     assertEquals("", settings.password());
   }
 
   @Test
-  void fromEnvironment_namesTheMissingVariable() {
+  void readFromEnvironment_namesTheMissingVariable() {
     IllegalStateException missing = assertThrows(IllegalStateException.class,
-        () -> DatabaseSettings.fromEnvironment(Map.of(DatabaseSettings.USER_VARIABLE, "x")));
+        () -> DatabaseSettings.readFromEnvironment(Map.of(DatabaseSettings.USER_VARIABLE, "x")));
 
     assertTrue(missing.getMessage().contains(DatabaseSettings.URL_VARIABLE));
   }
 
   @Test
-  void fromEnvironment_refusesABlankVariable() {
-    assertThrows(IllegalStateException.class, () -> DatabaseSettings.fromEnvironment(Map.of(
+  void readFromEnvironment_refusesABlankVariable() {
+    assertThrows(IllegalStateException.class, () -> DatabaseSettings.readFromEnvironment(Map.of(
         DatabaseSettings.URL_VARIABLE, URL, DatabaseSettings.USER_VARIABLE, " ")));
   }
 
@@ -54,9 +54,9 @@ class DatabaseSettingsTest {
   }
 
   @Test
-  void toDataSource_connectsToTheBrightpathSchema() {
+  void createDataSource_connectsToTheBrightpathSchema() {
     PGSimpleDataSource dataSource =
-        (PGSimpleDataSource) new DatabaseSettings(URL, "brightpath", "secret").toDataSource();
+        (PGSimpleDataSource) new DatabaseSettings(URL, "brightpath", "secret").createDataSource();
 
     assertEquals("brightpath", dataSource.getCurrentSchema());
     assertEquals("brightpath", dataSource.getUser());

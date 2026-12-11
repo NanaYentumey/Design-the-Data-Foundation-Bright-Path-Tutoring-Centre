@@ -13,5 +13,5 @@ public interface Transactions {
    * @throws com.amalitech.brightpath.error.DataAccessException if the database refuses the work;
    *     exceptions the work throws itself reach the caller unchanged
    */
-  <T> T inTransaction(String purpose, SqlWork<T> work);
+  <T> T runInTransaction(String purpose, SqlWork<T> work);
 }

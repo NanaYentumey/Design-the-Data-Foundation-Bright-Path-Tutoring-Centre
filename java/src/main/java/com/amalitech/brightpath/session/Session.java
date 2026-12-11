@@ -42,7 +42,7 @@ public record Session(
    * @throws InvalidSessionChangeException if the session is not scheduled
    */
   public void checkCanMoveTo(SessionStatus target) {
-    requireScheduled(target.inWords());
+    requireScheduled(target.describe());
   }
 
   /**
@@ -54,7 +54,7 @@ public record Session(
   public void checkCanBeRescheduled() {
     checkCanMoveTo(SessionStatus.RESCHEDULED);
     if (participants.stream().allMatch(p -> p.attendance() == Attendance.CANCELLED)) {
-      throw refusal("has no students left who have not cancelled; cancel it instead");
+      throw createRefusal("has no students left who have not cancelled; cancel it instead");
     }
   }
 
@@ -67,11 +67,11 @@ public record Session(
   public void checkCanBeRemoved() {
     requireScheduled("removed");
     if (replacedSession().isPresent()) {
-      throw refusal("replaced session " + rescheduledFromId
+      throw createRefusal("replaced session " + rescheduledFromId
           + "; removing it would break that history, so cancel it instead");
     }
     if (participants.stream().anyMatch(p -> p.attendance() != Attendance.BOOKED)) {
-      throw refusal("has attendance recorded, so it is history and cannot be removed");
+      throw createRefusal("has attendance recorded, so it is history and cannot be removed");
     }
   }
 
@@ -84,17 +84,17 @@ public record Session(
    */
   public void checkCanRecord(Attendance attendance) {
     if (!status.allowsRecording(attendance)) {
-      throw refusal("is " + status + ", so attendance cannot be recorded as " + attendance);
+      throw createRefusal("is " + status + ", so attendance cannot be recorded as " + attendance);
     }
   }
 
   private void requireScheduled(String change) {
     if (status != SessionStatus.SCHEDULED) {
-      throw refusal("is " + status + "; only a scheduled session can be " + change);
+      throw createRefusal("is " + status + "; only a scheduled session can be " + change);
     }
   }
 
-  private InvalidSessionChangeException refusal(String reason) {
+  private InvalidSessionChangeException createRefusal(String reason) {
     return new InvalidSessionChangeException("Session " + id + " " + reason);
   }
 }

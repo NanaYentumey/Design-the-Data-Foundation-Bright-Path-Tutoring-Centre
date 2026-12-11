@@ -19,7 +19,7 @@ class DemoTest {
 
   @BeforeEach
   void resetDatabase() {
-    TestDatabase.reset();
+    TestDatabase.resetToSeedData();
   }
 
   @Test
@@ -43,10 +43,10 @@ class DemoTest {
 
   private static String runDemo() {
     ByteArrayOutputStream captured = new ByteArrayOutputStream();
-    Transactions transactions = TestDatabase.transactions();
+    Transactions transactions = TestDatabase.createTransactions();
     try (PrintStream out = new PrintStream(captured, true, StandardCharsets.UTF_8)) {
       new Demo(new JdbcStudentRepository(transactions), new JdbcSessionRepository(transactions),
-          out).run();
+          out).runWalkthrough();
     }
     return captured.toString(StandardCharsets.UTF_8);
   }

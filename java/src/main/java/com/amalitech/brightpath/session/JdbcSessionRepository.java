@@ -27,8 +27,8 @@ public final class JdbcSessionRepository implements SessionRepository {
 
   @Override
   public Session book(Booking booking) {
-    return inSessions("book a session", statements -> {
-      int sessionId = statements.insert(NewSession.from(booking));
+    return runInSessionTransaction("book a session", statements -> {
+      int sessionId = statements.insert(NewSession.createFor(booking));
       for (int studentId : booking.studentIds()) {
         statements.addParticipant(sessionId, studentId);
       }
@@ -38,16 +38,17 @@ public final class JdbcSessionRepository implements SessionRepository {
 
   @Override
   public Optional<Session> findById(int sessionId) {
-    return inSessions("find session " + sessionId, statements -> statements.find(sessionId));
+    return runInSessionTransaction("find session " + sessionId,
+        statements -> statements.find(sessionId));
   }
 
   @Override
   public Session reschedule(int sessionId, LocalDateTime newStart) {
-    return inSessions("reschedule session " + sessionId, statements -> {
-      Session old = statements.lock(sessionId);
+    return runInSessionTransaction("reschedule session " + sessionId, statements -> {
+      Session old = statements.loadAndLock(sessionId);
       old.checkCanBeRescheduled();
       statements.setStatus(sessionId, SessionStatus.RESCHEDULED);
-      int newSessionId = statements.insert(NewSession.replacing(old, newStart));
+      int newSessionId = statements.insert(NewSession.createReplacement(old, newStart));
       statements.copyActiveParticipants(sessionId, newSessionId);
       return statements.load(newSessionId);
     });
@@ -55,18 +56,18 @@ public final class JdbcSessionRepository implements SessionRepository {
 
   @Override
   public Session markCompleted(int sessionId) {
-    return moveTo(sessionId, SessionStatus.COMPLETED);
+    return changeStatusTo(sessionId, SessionStatus.COMPLETED);
   }
 
   @Override
   public Session cancel(int sessionId) {
-    return moveTo(sessionId, SessionStatus.CANCELLED);
+    return changeStatusTo(sessionId, SessionStatus.CANCELLED);
   }
 
   @Override
   public Session recordAttendance(int sessionId, Participant update) {
-    return inSessions("record attendance for session " + sessionId, statements -> {
-      statements.lock(sessionId).checkCanRecord(update.attendance());
+    return runInSessionTransaction("record attendance for session " + sessionId, statements -> {
+      statements.loadAndLock(sessionId).checkCanRecord(update.attendance());
       statements.setAttendance(sessionId, update);
       return statements.load(sessionId);
     });
@@ -74,23 +75,24 @@ public final class JdbcSessionRepository implements SessionRepository {
 
   @Override
   public void deleteBookingMadeInError(int sessionId) {
-    inSessions("remove session " + sessionId, statements -> {
-      statements.lock(sessionId).checkCanBeRemoved();
+    runInSessionTransaction("remove session " + sessionId, statements -> {
+      statements.loadAndLock(sessionId).checkCanBeRemoved();
       statements.delete(sessionId);
       return null;
     });
   }
 
-  private Session moveTo(int sessionId, SessionStatus target) {
-    return inSessions("mark session " + sessionId + " " + target.inWords(), statements -> {
-      statements.lock(sessionId).checkCanMoveTo(target);
+  private Session changeStatusTo(int sessionId, SessionStatus target) {
+    String purpose = "mark session " + sessionId + " " + target.describe();
+    return runInSessionTransaction(purpose, statements -> {
+      statements.loadAndLock(sessionId).checkCanMoveTo(target);
       statements.setStatus(sessionId, target);
       return statements.load(sessionId);
     });
   }
 
-  private <T> T inSessions(String purpose, SessionWork<T> work) {
-    return transactions.inTransaction(purpose, sql -> work.run(new SessionStatements(sql)));
+  private <T> T runInSessionTransaction(String purpose, SessionWork<T> work) {
+    return transactions.runInTransaction(purpose, sql -> work.run(new SessionStatements(sql)));
   }
 
   /** Work on sessions inside one transaction. */

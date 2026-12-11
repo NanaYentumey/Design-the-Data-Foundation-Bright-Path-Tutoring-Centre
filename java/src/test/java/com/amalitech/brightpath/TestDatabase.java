@@ -28,12 +28,12 @@ public final class TestDatabase {
   private static final Path SCRIPTS = Path.of("..", "db");
   private static final List<String> BUILD_ORDER = List.of(
       "01_schema.sql", "02_audit.sql", "03_seed.sql", "04_billing_statement.sql");
-  private static final DataSource DATA_SOURCE = settings().toDataSource();
+  private static final DataSource DATA_SOURCE = readSettings().createDataSource();
 
   private TestDatabase() {}
 
   /** Drops and rebuilds the schema with the seed data. */
-  public static void reset() {
+  public static void resetToSeedData() {
     try (Connection connection = DATA_SOURCE.getConnection();
         Statement statement = connection.createStatement()) {
       for (String script : BUILD_ORDER) {
@@ -47,12 +47,12 @@ public final class TestDatabase {
   }
 
   /** Returns transactions run on behalf of the centre manager. */
-  public static Transactions transactions() {
+  public static Transactions createTransactions() {
     return new TransactionRunner(DATA_SOURCE, () -> CENTRE_MANAGER, new SqlErrorTranslator());
   }
 
   /** Returns the test data source. */
-  public static DataSource dataSource() {
+  public static DataSource getDataSource() {
     return DATA_SOURCE;
   }
 
@@ -63,7 +63,7 @@ public final class TestDatabase {
    * @param parameters values for the query's placeholders
    * @return the number
    */
-  public static long number(String sql, Object... parameters) {
+  public static long queryNumber(String sql, Object... parameters) {
     try (Connection connection = DATA_SOURCE.getConnection();
         PreparedStatement statement = connection.prepareStatement(sql)) {
       for (int i = 0; i < parameters.length; i++) {
@@ -78,9 +78,9 @@ public final class TestDatabase {
     }
   }
 
-  private static DatabaseSettings settings() {
+  private static DatabaseSettings readSettings() {
     Map<String, String> environment = System.getenv();
-    return DatabaseSettings.fromEnvironment(Map.of(
+    return DatabaseSettings.readFromEnvironment(Map.of(
         DatabaseSettings.URL_VARIABLE, environment.getOrDefault("BRIGHTPATH_TEST_DB_URL", ""),
         DatabaseSettings.USER_VARIABLE, environment.getOrDefault("BRIGHTPATH_TEST_DB_USER", ""),
         DatabaseSettings.PASSWORD_VARIABLE,

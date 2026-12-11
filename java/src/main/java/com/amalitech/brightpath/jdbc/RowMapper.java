@@ -19,5 +19,5 @@ public interface RowMapper<T> {
    * @return the value
    * @throws SQLException if a column cannot be read
    */
-  T map(ResultSet row) throws SQLException;
+  T mapRow(ResultSet row) throws SQLException;
 }

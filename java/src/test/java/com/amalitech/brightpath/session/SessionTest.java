@@ -22,19 +22,19 @@ class SessionTest {
 
   @Test
   void replacedSession_isTheSessionItReplaced() {
-    assertEquals(REPLACED_SESSION, session(SessionStatus.SCHEDULED, REPLACED_SESSION,
+    assertEquals(REPLACED_SESSION, createSession(SessionStatus.SCHEDULED, REPLACED_SESSION,
         Attendance.BOOKED).replacedSession().orElseThrow());
   }
 
   @Test
   void replacedSession_isEmptyForAnOriginalBooking() {
-    assertTrue(scheduled(Attendance.BOOKED).replacedSession().isEmpty());
+    assertTrue(createScheduledSession(Attendance.BOOKED).replacedSession().isEmpty());
   }
 
   @ParameterizedTest
   @EnumSource(value = SessionStatus.class, names = "SCHEDULED", mode = EnumSource.Mode.EXCLUDE)
   void checkCanMoveTo_refusesAnySessionThatIsNotScheduled(SessionStatus status) {
-    Session session = session(status, null, Attendance.BOOKED);
+    Session session = createSession(status, null, Attendance.BOOKED);
 
     assertThrows(InvalidSessionChangeException.class,
         () -> session.checkCanMoveTo(SessionStatus.CANCELLED));
@@ -42,17 +42,19 @@ class SessionTest {
 
   @Test
   void checkCanMoveTo_allowsAScheduledSession() {
-    assertDoesNotThrow(() -> scheduled(Attendance.BOOKED).checkCanMoveTo(SessionStatus.CANCELLED));
+    Session session = createScheduledSession(Attendance.BOOKED);
+
+    assertDoesNotThrow(() -> session.checkCanMoveTo(SessionStatus.CANCELLED));
   }
 
   @Test
-  void status_readsAsAWordInSentences() {
-    assertEquals("cancelled", SessionStatus.CANCELLED.inWords());
+  void describe_returnsTheStatusAsALowerCaseWord() {
+    assertEquals("cancelled", SessionStatus.CANCELLED.describe());
   }
 
   @Test
   void checkCanBeRescheduled_refusesWhenEveryStudentHasCancelled() {
-    Session session = scheduled(Attendance.CANCELLED);
+    Session session = createScheduledSession(Attendance.CANCELLED);
 
     assertThrows(InvalidSessionChangeException.class, session::checkCanBeRescheduled);
   }
@@ -68,19 +70,19 @@ class SessionTest {
 
   @Test
   void checkCanBeRemoved_allowsAnUntouchedOriginalBooking() {
-    assertDoesNotThrow(() -> scheduled(Attendance.BOOKED).checkCanBeRemoved());
+    assertDoesNotThrow(() -> createScheduledSession(Attendance.BOOKED).checkCanBeRemoved());
   }
 
   @Test
   void checkCanBeRemoved_refusesASessionThatReplacedAnother() {
-    Session session = session(SessionStatus.SCHEDULED, REPLACED_SESSION, Attendance.BOOKED);
+    Session session = createSession(SessionStatus.SCHEDULED, REPLACED_SESSION, Attendance.BOOKED);
 
     assertThrows(InvalidSessionChangeException.class, session::checkCanBeRemoved);
   }
 
   @Test
   void checkCanBeRemoved_refusesASessionWithAttendanceRecorded() {
-    Session session = scheduled(Attendance.CANCELLED);
+    Session session = createScheduledSession(Attendance.CANCELLED);
 
     assertThrows(InvalidSessionChangeException.class, session::checkCanBeRemoved);
   }
@@ -88,13 +90,13 @@ class SessionTest {
   @ParameterizedTest
   @EnumSource(value = Attendance.class, names = {"BOOKED", "CANCELLED"})
   void checkCanRecord_beforeTheSessionAllowsBookedOrCancelled(Attendance attendance) {
-    assertDoesNotThrow(() -> scheduled(Attendance.BOOKED).checkCanRecord(attendance));
+    assertDoesNotThrow(() -> createScheduledSession(Attendance.BOOKED).checkCanRecord(attendance));
   }
 
   @ParameterizedTest
   @EnumSource(value = Attendance.class, names = {"ATTENDED", "NO_SHOW"})
   void checkCanRecord_beforeTheSessionRefusesWhatCannotHaveHappened(Attendance attendance) {
-    Session session = scheduled(Attendance.BOOKED);
+    Session session = createScheduledSession(Attendance.BOOKED);
 
     assertThrows(InvalidSessionChangeException.class, () -> session.checkCanRecord(attendance));
   }
@@ -102,14 +104,14 @@ class SessionTest {
   @ParameterizedTest
   @EnumSource(value = Attendance.class, names = {"ATTENDED", "NO_SHOW", "CANCELLED"})
   void checkCanRecord_afterTheSessionAllowsWhatHappened(Attendance attendance) {
-    Session session = session(SessionStatus.COMPLETED, null, Attendance.BOOKED);
+    Session session = createSession(SessionStatus.COMPLETED, null, Attendance.BOOKED);
 
     assertDoesNotThrow(() -> session.checkCanRecord(attendance));
   }
 
   @Test
   void checkCanRecord_afterTheSessionRefusesBooked() {
-    Session session = session(SessionStatus.COMPLETED, null, Attendance.ATTENDED);
+    Session session = createSession(SessionStatus.COMPLETED, null, Attendance.ATTENDED);
 
     assertThrows(InvalidSessionChangeException.class,
         () -> session.checkCanRecord(Attendance.BOOKED));
@@ -118,7 +120,7 @@ class SessionTest {
   @ParameterizedTest
   @EnumSource(value = SessionStatus.class, names = {"CANCELLED", "RESCHEDULED"})
   void checkCanRecord_refusesEverythingForASessionThatDidNotGoAhead(SessionStatus status) {
-    Session session = session(status, null, Attendance.BOOKED);
+    Session session = createSession(status, null, Attendance.BOOKED);
 
     assertThrows(InvalidSessionChangeException.class,
         () -> session.checkCanRecord(Attendance.ATTENDED));
@@ -135,11 +137,12 @@ class SessionTest {
     assertEquals(1, session.participants().size());
   }
 
-  private static Session scheduled(Attendance attendance) {
-    return session(SessionStatus.SCHEDULED, null, attendance);
+  private static Session createScheduledSession(Attendance attendance) {
+    return createSession(SessionStatus.SCHEDULED, null, attendance);
   }
 
-  private static Session session(SessionStatus status, Integer replaced, Attendance attendance) {
+  private static Session createSession(SessionStatus status, Integer replaced,
+      Attendance attendance) {
     return new Session(2, SLOT, 1, status, replaced,
         List.of(new Participant(STUDENT, attendance)));
   }

@@ -13,12 +13,12 @@ import java.time.LocalDateTime;
 record NewSession(Slot slot, int capacity, Integer replacesSessionId) {
 
   /** Returns the row for a fresh booking. */
-  static NewSession from(Booking booking) {
+  static NewSession createFor(Booking booking) {
     return new NewSession(booking.slot(), booking.capacity(), null);
   }
 
   /** Returns the row for the session that replaces {@code old} at a new start time. */
-  static NewSession replacing(Session old, LocalDateTime newStart) {
-    return new NewSession(old.slot().movedTo(newStart), old.capacity(), old.id());
+  static NewSession createReplacement(Session old, LocalDateTime newStart) {
+    return new NewSession(old.slot().copyWithStart(newStart), old.capacity(), old.id());
   }
 }

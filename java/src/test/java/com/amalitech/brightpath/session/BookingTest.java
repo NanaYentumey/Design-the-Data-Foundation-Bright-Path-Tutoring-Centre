@@ -36,8 +36,9 @@ class BookingTest {
   }
 
   @Test
-  void slot_movedToKeepsEverythingButTheStart() {
-    assertEquals(new Slot(1, 1, START.plusDays(1), ONE_HOUR), SLOT.movedTo(START.plusDays(1)));
+  void copyWithStart_keepsEverythingButTheStart() {
+    assertEquals(new Slot(1, 1, START.plusDays(1), ONE_HOUR),
+        SLOT.copyWithStart(START.plusDays(1)));
   }
 
   @Test
@@ -67,7 +68,7 @@ class BookingTest {
   }
 
   @Test
-  void oneToOne_hasCapacityOneAndOneStudent() {
-    assertEquals(new Booking(SLOT, 1, List.of(STUDENT)), Booking.oneToOne(SLOT, STUDENT));
+  void createOneToOne_hasCapacityOneAndOneStudent() {
+    assertEquals(new Booking(SLOT, 1, List.of(STUDENT)), Booking.createOneToOne(SLOT, STUDENT));
   }
 }

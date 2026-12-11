@@ -7,7 +7,6 @@ import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
-import java.util.function.Supplier;
 
 /**
  * The SQL for one transaction's work on sessions, and how its rows become {@link Session}s. The
@@ -99,37 +98,38 @@ final class SessionStatements {
   }
 
   Optional<Session> find(int sessionId) throws SQLException {
-    return read(SELECT_SESSION, sessionId);
+    return readSession(SELECT_SESSION, sessionId);
   }
 
   /** Returns the session, which must exist. */
   Session load(int sessionId) throws SQLException {
-    return find(sessionId).orElseThrow(notFound(sessionId));
+    return find(sessionId).orElseThrow(() -> createNotFoundError(sessionId));
   }
 
   /** Returns the session and locks its row until the transaction ends. */
-  Session lock(int sessionId) throws SQLException {
-    return read(SELECT_SESSION_FOR_UPDATE, sessionId).orElseThrow(notFound(sessionId));
+  Session loadAndLock(int sessionId) throws SQLException {
+    return readSession(SELECT_SESSION_FOR_UPDATE, sessionId)
+        .orElseThrow(() -> createNotFoundError(sessionId));
   }
 
-  private Optional<Session> read(String query, int sessionId) throws SQLException {
+  private Optional<Session> readSession(String query, int sessionId) throws SQLException {
     Optional<SessionRow> row = sql.queryOne(query, TO_SESSION_ROW, sessionId);
     if (row.isEmpty()) {
       return Optional.empty();
     }
-    return Optional.of(row.get().with(
+    return Optional.of(row.get().attachParticipants(
         sql.queryList(SELECT_PARTICIPANTS, TO_PARTICIPANT, sessionId)));
   }
 
-  private Supplier<RecordNotFoundException> notFound(int sessionId) {
-    return () -> new RecordNotFoundException(RECORD_TYPE, sessionId);
+  private RecordNotFoundException createNotFoundError(int sessionId) {
+    return new RecordNotFoundException(RECORD_TYPE, sessionId);
   }
 
   /** A session row before its students are attached. */
   private record SessionRow(int id, Slot slot, int capacity, SessionStatus status,
       Integer rescheduledFromId) {
 
-    Session with(List<Participant> participants) {
+    Session attachParticipants(List<Participant> participants) {
       return new Session(id, slot, capacity, status, rescheduledFromId, participants);
     }
   }
