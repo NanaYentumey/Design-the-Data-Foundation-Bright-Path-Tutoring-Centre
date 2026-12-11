@@ -16,6 +16,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 class SessionTest {
 
   private static final Slot SLOT = new Slot(1, 1, LocalDateTime.of(2025, 3, 4, 16, 0), 60);
+  private static final int SESSION = 2;
   private static final int STUDENT = 7;
   private static final int OTHER_STUDENT = 8;
   private static final int REPLACED_SESSION = 1;
@@ -36,8 +37,11 @@ class SessionTest {
   void checkCanMoveTo_refusesAnySessionThatIsNotScheduled(SessionStatus status) {
     Session session = createSession(status, null, Attendance.BOOKED);
 
-    assertThrows(InvalidSessionChangeException.class,
+    InvalidSessionChangeException refused = assertThrows(InvalidSessionChangeException.class,
         () -> session.checkCanMoveTo(SessionStatus.CANCELLED));
+
+    assertEquals("Session 2 is " + status + "; only a scheduled session can be cancelled",
+        refused.getMessage());
   }
 
   @Test
@@ -45,6 +49,16 @@ class SessionTest {
     Session session = createScheduledSession(Attendance.BOOKED);
 
     assertDoesNotThrow(() -> session.checkCanMoveTo(SessionStatus.CANCELLED));
+  }
+
+  @Test
+  void checkCanMoveTo_refusesAMissingTarget() {
+    Session session = createScheduledSession(Attendance.BOOKED);
+
+    NullPointerException refused =
+        assertThrows(NullPointerException.class, () -> session.checkCanMoveTo(null));
+
+    assertEquals("target", refused.getMessage());
   }
 
   @Test
@@ -56,12 +70,16 @@ class SessionTest {
   void checkCanBeRescheduled_refusesWhenEveryStudentHasCancelled() {
     Session session = createScheduledSession(Attendance.CANCELLED);
 
-    assertThrows(InvalidSessionChangeException.class, session::checkCanBeRescheduled);
+    InvalidSessionChangeException refused =
+        assertThrows(InvalidSessionChangeException.class, session::checkCanBeRescheduled);
+
+    assertEquals("Session 2 has no students left who have not cancelled; cancel it instead",
+        refused.getMessage());
   }
 
   @Test
   void checkCanBeRescheduled_allowsWhenAStudentIsStillBooked() {
-    Session session = new Session(1, SLOT, 2, SessionStatus.SCHEDULED, null, List.of(
+    Session session = new Session(SESSION, SLOT, 2, SessionStatus.SCHEDULED, null, List.of(
         new Participant(STUDENT, Attendance.CANCELLED),
         new Participant(OTHER_STUDENT, Attendance.BOOKED)));
 
@@ -77,14 +95,22 @@ class SessionTest {
   void checkCanBeRemoved_refusesASessionThatReplacedAnother() {
     Session session = createSession(SessionStatus.SCHEDULED, REPLACED_SESSION, Attendance.BOOKED);
 
-    assertThrows(InvalidSessionChangeException.class, session::checkCanBeRemoved);
+    InvalidSessionChangeException refused =
+        assertThrows(InvalidSessionChangeException.class, session::checkCanBeRemoved);
+
+    assertEquals("Session 2 replaced session 1; removing it would break that history, so cancel"
+        + " it instead", refused.getMessage());
   }
 
   @Test
   void checkCanBeRemoved_refusesASessionWithAttendanceRecorded() {
     Session session = createScheduledSession(Attendance.CANCELLED);
 
-    assertThrows(InvalidSessionChangeException.class, session::checkCanBeRemoved);
+    InvalidSessionChangeException refused =
+        assertThrows(InvalidSessionChangeException.class, session::checkCanBeRemoved);
+
+    assertEquals("Session 2 has attendance recorded, so it is history and cannot be removed",
+        refused.getMessage());
   }
 
   /** The only thing stopping this removal is that the session is no longer scheduled. */
@@ -93,7 +119,11 @@ class SessionTest {
     Session cancelledByTheCentre =
         createSession(SessionStatus.CANCELLED, null, Attendance.BOOKED);
 
-    assertThrows(InvalidSessionChangeException.class, cancelledByTheCentre::checkCanBeRemoved);
+    InvalidSessionChangeException refused = assertThrows(InvalidSessionChangeException.class,
+        cancelledByTheCentre::checkCanBeRemoved);
+
+    assertEquals("Session 2 is CANCELLED; only a scheduled session can be removed",
+        refused.getMessage());
   }
 
   @ParameterizedTest
@@ -107,7 +137,11 @@ class SessionTest {
   void checkCanRecord_beforeTheSessionRefusesWhatCannotHaveHappened(Attendance attendance) {
     Session session = createScheduledSession(Attendance.BOOKED);
 
-    assertThrows(InvalidSessionChangeException.class, () -> session.checkCanRecord(attendance));
+    InvalidSessionChangeException refused = assertThrows(InvalidSessionChangeException.class,
+        () -> session.checkCanRecord(attendance));
+
+    assertEquals("Session 2 is SCHEDULED, so attendance cannot be recorded as " + attendance,
+        refused.getMessage());
   }
 
   @ParameterizedTest
@@ -122,8 +156,11 @@ class SessionTest {
   void checkCanRecord_afterTheSessionRefusesBooked() {
     Session session = createSession(SessionStatus.COMPLETED, null, Attendance.ATTENDED);
 
-    assertThrows(InvalidSessionChangeException.class,
+    InvalidSessionChangeException refused = assertThrows(InvalidSessionChangeException.class,
         () -> session.checkCanRecord(Attendance.BOOKED));
+
+    assertEquals("Session 2 is COMPLETED, so attendance cannot be recorded as BOOKED",
+        refused.getMessage());
   }
 
   @ParameterizedTest
@@ -131,15 +168,44 @@ class SessionTest {
   void checkCanRecord_refusesEverythingForASessionThatDidNotGoAhead(SessionStatus status) {
     Session session = createSession(status, null, Attendance.BOOKED);
 
-    assertThrows(InvalidSessionChangeException.class,
+    InvalidSessionChangeException refused = assertThrows(InvalidSessionChangeException.class,
         () -> session.checkCanRecord(Attendance.ATTENDED));
+
+    assertEquals("Session 2 is " + status + ", so attendance cannot be recorded as ATTENDED",
+        refused.getMessage());
+  }
+
+  @Test
+  void checkCanRecord_refusesAMissingAttendance() {
+    Session session = createScheduledSession(Attendance.BOOKED);
+
+    NullPointerException refused =
+        assertThrows(NullPointerException.class, () -> session.checkCanRecord(null));
+
+    assertEquals("attendance", refused.getMessage());
+  }
+
+  @Test
+  void session_refusesAMissingSlot() {
+    NullPointerException refused = assertThrows(NullPointerException.class,
+        () -> new Session(SESSION, null, 1, SessionStatus.SCHEDULED, null, List.of()));
+
+    assertEquals("slot", refused.getMessage());
+  }
+
+  @Test
+  void participant_refusesAMissingAttendance() {
+    NullPointerException refused =
+        assertThrows(NullPointerException.class, () -> new Participant(STUDENT, null));
+
+    assertEquals("attendance", refused.getMessage());
   }
 
   @Test
   void participants_areTheSessionsOwnCopy() {
     List<Participant> participants = new ArrayList<>(
         List.of(new Participant(STUDENT, Attendance.BOOKED)));
-    Session session = new Session(1, SLOT, 1, SessionStatus.SCHEDULED, null, participants);
+    Session session = new Session(SESSION, SLOT, 1, SessionStatus.SCHEDULED, null, participants);
 
     participants.clear();
 
@@ -152,7 +218,7 @@ class SessionTest {
 
   private static Session createSession(SessionStatus status, Integer replaced,
       Attendance attendance) {
-    return new Session(2, SLOT, 1, status, replaced,
+    return new Session(SESSION, SLOT, 1, status, replaced,
         List.of(new Participant(STUDENT, attendance)));
   }
 }

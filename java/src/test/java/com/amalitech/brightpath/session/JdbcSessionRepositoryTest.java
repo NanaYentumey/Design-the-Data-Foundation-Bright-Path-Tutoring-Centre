@@ -1,5 +1,6 @@
 package com.amalitech.brightpath.session;
 
+import static com.amalitech.brightpath.RefusalAssertions.assertRefusedByDatabase;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -33,6 +34,7 @@ class JdbcSessionRepositoryTest {
   private static final LocalDateTime CLASH_TIME = LocalDateTime.of(2025, 2, 25, 13, 0);
   private static final LocalDateTime NEXT_MONTH = LocalDateTime.of(2025, 3, 4, 16, 0);
   private static final String COUNT_SESSIONS = "SELECT count(*) FROM session";
+  private static final String BOOK = "book a session";
 
   private SessionRepository sessions;
 
@@ -59,16 +61,22 @@ class JdbcSessionRepositoryTest {
   void book_refusesTheExportsDoubleBooking() {
     long before = TestDatabase.queryNumber(COUNT_SESSIONS);
 
-    assertThrows(TutorDoubleBookedException.class,
+    TutorDoubleBookedException refused = assertThrows(TutorDoubleBookedException.class,
         () -> sessions.book(Booking.createOneToOne(createAdjeiSlot(CLASH_TIME), KOJO_MENSAH)));
+
+    assertRefusedByDatabase(refused, BOOK);
     assertEquals(before, TestDatabase.queryNumber(COUNT_SESSIONS));
   }
 
   @Test
   void book_refusesAPartialOverlap() {
-    assertThrows(TutorDoubleBookedException.class,
-        () -> sessions.book(Booking.createOneToOne(
-            createAdjeiSlot(CLASH_TIME.plusMinutes(30)), KOJO_MENSAH)));
+    Booking overlapping =
+        Booking.createOneToOne(createAdjeiSlot(CLASH_TIME.plusMinutes(30)), KOJO_MENSAH);
+
+    TutorDoubleBookedException refused =
+        assertThrows(TutorDoubleBookedException.class, () -> sessions.book(overlapping));
+
+    assertRefusedByDatabase(refused, BOOK);
   }
 
   @Test
@@ -85,7 +93,10 @@ class JdbcSessionRepositoryTest {
     Booking tooMany =
         new Booking(createAdjeiSlot(NEXT_MONTH), 1, List.of(KOJO_MENSAH, FIIFI_TETTEH));
 
-    assertThrows(SessionFullException.class, () -> sessions.book(tooMany));
+    SessionFullException refused =
+        assertThrows(SessionFullException.class, () -> sessions.book(tooMany));
+
+    assertRefusedByDatabase(refused, BOOK);
     assertEquals(before, TestDatabase.queryNumber(COUNT_SESSIONS));
   }
 
@@ -101,9 +112,20 @@ class JdbcSessionRepositoryTest {
   void book_refusesAStudentWithNoRateInForce() {
     Student newcomer = new JdbcStudentRepository(TestDatabase.createTransactions())
         .create(new NewStudent(new StudentName("No Rate Yet"), 1));
+    Booking unpriced = Booking.createOneToOne(createAdjeiSlot(NEXT_MONTH), newcomer.id());
 
-    assertThrows(MissingRateException.class,
-        () -> sessions.book(Booking.createOneToOne(createAdjeiSlot(NEXT_MONTH), newcomer.id())));
+    MissingRateException refused =
+        assertThrows(MissingRateException.class, () -> sessions.book(unpriced));
+
+    assertRefusedByDatabase(refused, BOOK);
+  }
+
+  @Test
+  void book_refusesAMissingBooking() {
+    NullPointerException refused =
+        assertThrows(NullPointerException.class, () -> sessions.book(null));
+
+    assertEquals("booking", refused.getMessage());
   }
 
   @Test
@@ -129,15 +151,20 @@ class JdbcSessionRepositoryTest {
   void reschedule_intoAClashIsRefusedAndChangesNothing() {
     Session booked = bookKojoWithAdjeiNextMonth();
 
-    assertThrows(TutorDoubleBookedException.class,
+    TutorDoubleBookedException refused = assertThrows(TutorDoubleBookedException.class,
         () -> sessions.reschedule(booked.id(), CLASH_TIME));
+
+    assertRefusedByDatabase(refused, "reschedule session " + booked.id());
     assertEquals(SessionStatus.SCHEDULED, sessions.findById(booked.id()).orElseThrow().status());
   }
 
   @Test
   void reschedule_refusesASessionThatAlreadyTookPlace() {
-    assertThrows(InvalidSessionChangeException.class,
+    InvalidSessionChangeException refused = assertThrows(InvalidSessionChangeException.class,
         () -> sessions.reschedule(SESSION_39, NEXT_MONTH));
+
+    assertEquals("Session 39 is COMPLETED; only a scheduled session can be rescheduled",
+        refused.getMessage());
   }
 
   @Test
@@ -145,14 +172,19 @@ class JdbcSessionRepositoryTest {
     Session booked = bookKojoWithAdjeiNextMonth();
     sessions.recordAttendance(booked.id(), createKojoUpdate(Attendance.CANCELLED));
 
-    assertThrows(InvalidSessionChangeException.class,
+    InvalidSessionChangeException refused = assertThrows(InvalidSessionChangeException.class,
         () -> sessions.reschedule(booked.id(), NEXT_MONTH.plusDays(1)));
+
+    assertEquals("Session " + booked.id()
+        + " has no students left who have not cancelled; cancel it instead", refused.getMessage());
   }
 
   @Test
   void reschedule_reportsAnUnknownSession() {
-    assertThrows(RecordNotFoundException.class,
+    RecordNotFoundException missing = assertThrows(RecordNotFoundException.class,
         () -> sessions.reschedule(NO_SUCH_ID, NEXT_MONTH));
+
+    assertEquals("Session 9999 does not exist", missing.getMessage());
   }
 
   @Test
@@ -188,7 +220,11 @@ class JdbcSessionRepositoryTest {
 
   @Test
   void cancel_refusesASessionThatAlreadyTookPlace() {
-    assertThrows(InvalidSessionChangeException.class, () -> sessions.cancel(SESSION_39));
+    InvalidSessionChangeException refused =
+        assertThrows(InvalidSessionChangeException.class, () -> sessions.cancel(SESSION_39));
+
+    assertEquals("Session 39 is COMPLETED; only a scheduled session can be cancelled",
+        refused.getMessage());
   }
 
   @Test
@@ -206,8 +242,11 @@ class JdbcSessionRepositoryTest {
   void recordAttendance_refusesAttendedBeforeTheSessionHappens() {
     Session booked = bookKojoWithAdjeiNextMonth();
 
-    assertThrows(InvalidSessionChangeException.class,
+    InvalidSessionChangeException refused = assertThrows(InvalidSessionChangeException.class,
         () -> sessions.recordAttendance(booked.id(), createKojoUpdate(Attendance.ATTENDED)));
+
+    assertEquals("Session " + booked.id()
+        + " is SCHEDULED, so attendance cannot be recorded as ATTENDED", refused.getMessage());
   }
 
   @Test
@@ -215,14 +254,19 @@ class JdbcSessionRepositoryTest {
     Session booked = bookKojoWithAdjeiNextMonth();
     sessions.cancel(booked.id());
 
-    assertThrows(InvalidSessionChangeException.class,
+    InvalidSessionChangeException refused = assertThrows(InvalidSessionChangeException.class,
         () -> sessions.recordAttendance(booked.id(), createKojoUpdate(Attendance.CANCELLED)));
+
+    assertEquals("Session " + booked.id()
+        + " is CANCELLED, so attendance cannot be recorded as CANCELLED", refused.getMessage());
   }
 
   @Test
   void recordAttendance_reportsAStudentWhoIsNotBooked() {
-    assertThrows(RecordNotFoundException.class,
+    RecordNotFoundException missing = assertThrows(RecordNotFoundException.class,
         () -> sessions.recordAttendance(SESSION_39, createKojoUpdate(Attendance.ATTENDED)));
+
+    assertEquals("Booking of student 3 in session 39 does not exist", missing.getMessage());
   }
 
   @Test
@@ -238,8 +282,11 @@ class JdbcSessionRepositoryTest {
 
   @Test
   void deleteBookingMadeInError_refusesASessionThatTookPlace() {
-    assertThrows(InvalidSessionChangeException.class,
+    InvalidSessionChangeException refused = assertThrows(InvalidSessionChangeException.class,
         () -> sessions.deleteBookingMadeInError(SESSION_39));
+
+    assertEquals("Session 39 is COMPLETED; only a scheduled session can be removed",
+        refused.getMessage());
   }
 
   @Test
@@ -247,8 +294,12 @@ class JdbcSessionRepositoryTest {
     Session booked = bookKojoWithAdjeiNextMonth();
     sessions.recordAttendance(booked.id(), createKojoUpdate(Attendance.CANCELLED));
 
-    assertThrows(InvalidSessionChangeException.class,
+    InvalidSessionChangeException refused = assertThrows(InvalidSessionChangeException.class,
         () -> sessions.deleteBookingMadeInError(booked.id()));
+
+    assertEquals("Session " + booked.id()
+        + " has attendance recorded, so it is history and cannot be removed",
+        refused.getMessage());
     assertTrue(sessions.findById(booked.id()).isPresent());
   }
 
@@ -257,15 +308,20 @@ class JdbcSessionRepositoryTest {
     Session booked = bookKojoWithAdjeiNextMonth();
     Session moved = sessions.reschedule(booked.id(), NEXT_MONTH.plusDays(1));
 
-    assertThrows(InvalidSessionChangeException.class,
+    InvalidSessionChangeException refused = assertThrows(InvalidSessionChangeException.class,
         () -> sessions.deleteBookingMadeInError(moved.id()));
+
+    assertEquals("Session " + moved.id() + " replaced session " + booked.id()
+        + "; removing it would break that history, so cancel it instead", refused.getMessage());
     assertTrue(sessions.findById(moved.id()).isPresent());
   }
 
   @Test
   void deleteBookingMadeInError_reportsAnUnknownSession() {
-    assertThrows(RecordNotFoundException.class,
+    RecordNotFoundException missing = assertThrows(RecordNotFoundException.class,
         () -> sessions.deleteBookingMadeInError(NO_SUCH_ID));
+
+    assertEquals("Session 9999 does not exist", missing.getMessage());
   }
 
   @Test

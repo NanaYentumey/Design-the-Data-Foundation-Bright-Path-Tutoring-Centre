@@ -1,5 +1,6 @@
 package com.amalitech.brightpath.student;
 
+import static com.amalitech.brightpath.RefusalAssertions.assertRefusedByDatabase;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -63,7 +64,18 @@ class JdbcStudentRepositoryTest {
   void create_refusesAGuardianWhoDoesNotExist() {
     NewStudent noFamily = new NewStudent(new StudentName("Ama Boateng"), NO_SUCH_ID);
 
-    assertThrows(ReferentialIntegrityException.class, () -> students.create(noFamily));
+    ReferentialIntegrityException refused =
+        assertThrows(ReferentialIntegrityException.class, () -> students.create(noFamily));
+
+    assertRefusedByDatabase(refused, "add student Ama Boateng");
+  }
+
+  @Test
+  void create_refusesAMissingStudent() {
+    NullPointerException refused =
+        assertThrows(NullPointerException.class, () -> students.create(null));
+
+    assertEquals("student", refused.getMessage());
   }
 
   @Test
@@ -96,8 +108,10 @@ class JdbcStudentRepositoryTest {
 
   @Test
   void rename_reportsAnUnknownStudent() {
-    assertThrows(RecordNotFoundException.class,
+    RecordNotFoundException missing = assertThrows(RecordNotFoundException.class,
         () -> students.rename(NO_SUCH_ID, new StudentName("Nobody")));
+
+    assertEquals("Student 9999 does not exist", missing.getMessage());
   }
 
   @Test
@@ -122,8 +136,11 @@ class JdbcStudentRepositoryTest {
 
   @Test
   void moveToGuardian_refusesABookedStudent() {
-    assertThrows(GuardianChangeRefusedException.class,
+    GuardianChangeRefusedException refused = assertThrows(GuardianChangeRefusedException.class,
         () -> students.moveToGuardian(ABENA_OSEI, AGBEKO_FAMILY));
+
+    assertRefusedByDatabase(refused,
+        "move student " + ABENA_OSEI + " to guardian " + AGBEKO_FAMILY);
     assertEquals(OSEI_FAMILY, students.findById(ABENA_OSEI).orElseThrow().guardianId());
   }
 
@@ -131,14 +148,19 @@ class JdbcStudentRepositoryTest {
   void moveToGuardian_refusesAGuardianWhoDoesNotExist() {
     Student created = createOseiStudent("Ama Boateng");
 
-    assertThrows(ReferentialIntegrityException.class,
+    ReferentialIntegrityException refused = assertThrows(ReferentialIntegrityException.class,
         () -> students.moveToGuardian(created.id(), NO_SUCH_ID));
+
+    assertRefusedByDatabase(refused,
+        "move student " + created.id() + " to guardian " + NO_SUCH_ID);
   }
 
   @Test
   void moveToGuardian_reportsAnUnknownStudent() {
-    assertThrows(RecordNotFoundException.class,
+    RecordNotFoundException missing = assertThrows(RecordNotFoundException.class,
         () -> students.moveToGuardian(NO_SUCH_ID, AGBEKO_FAMILY));
+
+    assertEquals("Student 9999 does not exist", missing.getMessage());
   }
 
   @Test
@@ -150,7 +172,10 @@ class JdbcStudentRepositoryTest {
 
   @Test
   void deactivate_reportsAnUnknownStudent() {
-    assertThrows(RecordNotFoundException.class, () -> students.deactivate(NO_SUCH_ID));
+    RecordNotFoundException missing =
+        assertThrows(RecordNotFoundException.class, () -> students.deactivate(NO_SUCH_ID));
+
+    assertEquals("Student 9999 does not exist", missing.getMessage());
   }
 
   @Test
@@ -164,14 +189,19 @@ class JdbcStudentRepositoryTest {
 
   @Test
   void deleteAddedInError_refusesAStudentWithHistory() {
-    assertThrows(ReferentialIntegrityException.class,
+    ReferentialIntegrityException refused = assertThrows(ReferentialIntegrityException.class,
         () -> students.deleteAddedInError(ABENA_OSEI));
+
+    assertRefusedByDatabase(refused, "delete student " + ABENA_OSEI);
     assertTrue(students.findById(ABENA_OSEI).isPresent());
   }
 
   @Test
   void deleteAddedInError_reportsAnUnknownStudent() {
-    assertThrows(RecordNotFoundException.class, () -> students.deleteAddedInError(NO_SUCH_ID));
+    RecordNotFoundException missing = assertThrows(RecordNotFoundException.class,
+        () -> students.deleteAddedInError(NO_SUCH_ID));
+
+    assertEquals("Student 9999 does not exist", missing.getMessage());
   }
 
   private Student createOseiStudent(String fullName) {

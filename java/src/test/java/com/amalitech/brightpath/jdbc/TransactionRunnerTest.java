@@ -1,5 +1,6 @@
 package com.amalitech.brightpath.jdbc;
 
+import static com.amalitech.brightpath.RefusalAssertions.assertRefusedByDatabase;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -57,8 +58,11 @@ class TransactionRunnerTest {
     Transactions unknownStaff = new TransactionRunner(TestDatabase.getDataSource(),
         () -> UNKNOWN_STAFF, new SqlErrorTranslator(KnownErrorRules.ALL));
 
-    assertThrows(ReferentialIntegrityException.class, () -> unknownStaff.runInTransaction(
-        "cancel a session", sql -> sql.changeRows(CANCEL_SESSION, SEEDED_SESSION)));
+    ReferentialIntegrityException refused = assertThrows(ReferentialIntegrityException.class,
+        () -> unknownStaff.runInTransaction(
+            "cancel a session", sql -> sql.changeRows(CANCEL_SESSION, SEEDED_SESSION)));
+
+    assertRefusedByDatabase(refused, "cancel a session");
   }
 
   @Test
