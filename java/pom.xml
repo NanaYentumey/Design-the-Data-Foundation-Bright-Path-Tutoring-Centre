@@ -168,11 +168,13 @@
           <targetTests>
             <param>com.amalitech.brightpath.*</param>
           </targetTests>
-          <!-- main() and its lambda only read the real environment and start the demo. -->
-          <excludedMethods>
-            <param>main</param>
-            <param>lambda$main$*</param>
-          </excludedMethods>
+          <!-- The demo only wires the layer together and prints a walkthrough; DemoTest
+               already compares its output line by line. Mutation testing is kept for the
+               code that enforces the rules. -->
+          <excludedClasses>
+            <param>com.amalitech.brightpath.Demo</param>
+            <param>com.amalitech.brightpath.demo.*</param>
+          </excludedClasses>
           <!-- The tests share one test database, so they must not run in parallel. -->
           <threads>1</threads>
           <timestampedReports>false</timestampedReports>
