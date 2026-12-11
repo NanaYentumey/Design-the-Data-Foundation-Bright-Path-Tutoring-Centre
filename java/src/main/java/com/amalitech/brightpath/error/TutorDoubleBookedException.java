@@ -4,7 +4,7 @@ package com.amalitech.brightpath.error;
  * Thrown when a booking overlaps a session the tutor already has. Choose another time or another
  * tutor, or cancel the clashing session first.
  */
-public class TutorDoubleBookedException extends RuleViolationException {
+public final class TutorDoubleBookedException extends RuleViolationException {
 
   private static final long serialVersionUID = 1L;
 

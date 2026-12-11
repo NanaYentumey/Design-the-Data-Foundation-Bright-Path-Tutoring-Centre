@@ -4,7 +4,7 @@ package com.amalitech.brightpath.error;
  * Thrown when a student who already has bookings would move to another guardian. Their past
  * lessons are billed to the current guardian, so moving them would rewrite past statements.
  */
-public class GuardianChangeRefusedException extends RuleViolationException {
+public final class GuardianChangeRefusedException extends RuleViolationException {
 
   private static final long serialVersionUID = 1L;
 

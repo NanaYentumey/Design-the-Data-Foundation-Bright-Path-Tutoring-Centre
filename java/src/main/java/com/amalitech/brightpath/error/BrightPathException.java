@@ -13,7 +13,8 @@ package com.amalitech.brightpath.error;
  *
  * <p>{@link RecordNotFoundException} is neither: the request named something that does not exist.
  */
-public abstract class BrightPathException extends RuntimeException {
+public abstract sealed class BrightPathException extends RuntimeException
+    permits RuleViolationException, DataAccessException, RecordNotFoundException {
 
   private static final long serialVersionUID = 1L;
 

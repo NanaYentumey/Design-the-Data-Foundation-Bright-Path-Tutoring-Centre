@@ -5,7 +5,7 @@ package com.amalitech.brightpath.error;
  * connection or an unexpected error. Trying again later may succeed. The message says what was
  * being attempted; the cause is the original database error.
  */
-public class DataAccessException extends BrightPathException {
+public final class DataAccessException extends BrightPathException {
 
   private static final long serialVersionUID = 1L;
 
