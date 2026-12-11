@@ -20,9 +20,10 @@ public final class JdbcStudentRepository implements StudentRepository {
       "SELECT " + COLUMNS + " FROM student WHERE student_id = ?";
   private static final String SELECT_ALL =
       "SELECT " + COLUMNS + " FROM student ORDER BY full_name, student_id";
-  private static final String UPDATE =
-      "UPDATE student SET full_name = ?, guardian_id = ? WHERE student_id = ? RETURNING "
-          + COLUMNS;
+  private static final String RENAME =
+      "UPDATE student SET full_name = ? WHERE student_id = ? RETURNING " + COLUMNS;
+  private static final String MOVE_TO_GUARDIAN =
+      "UPDATE student SET guardian_id = ? WHERE student_id = ? RETURNING " + COLUMNS;
   private static final String DEACTIVATE =
       "UPDATE student SET active = false WHERE student_id = ?";
   private static final String DELETE = "DELETE FROM student WHERE student_id = ?";
@@ -44,9 +45,9 @@ public final class JdbcStudentRepository implements StudentRepository {
   }
 
   @Override
-  public Student create(StudentDetails details) {
-    return transactions.runInTransaction("add student " + details.fullName(), sql ->
-        sql.queryOneRow(INSERT, TO_STUDENT, details.fullName(), details.guardianId())
+  public Student create(NewStudent student) {
+    return transactions.runInTransaction("add student " + student.name().value(), sql ->
+        sql.queryOneRow(INSERT, TO_STUDENT, student.name().value(), student.guardianId())
             .orElseThrow(() -> new IllegalStateException("INSERT returned no student row")));
   }
 
@@ -63,10 +64,15 @@ public final class JdbcStudentRepository implements StudentRepository {
   }
 
   @Override
-  public Student update(int studentId, StudentDetails details) {
-    return transactions.runInTransaction("update student " + studentId, sql ->
-        sql.queryOneRow(UPDATE, TO_STUDENT, details.fullName(), details.guardianId(), studentId)
-            .orElseThrow(() -> new RecordNotFoundException(RECORD_TYPE, studentId)));
+  public Student rename(int studentId, StudentName newName) {
+    return changeOneStudentAndReturnIt("rename student " + studentId, RENAME, newName.value(),
+        studentId);
+  }
+
+  @Override
+  public Student moveToGuardian(int studentId, int guardianId) {
+    return changeOneStudentAndReturnIt("move student " + studentId + " to guardian " + guardianId,
+        MOVE_TO_GUARDIAN, guardianId, studentId);
   }
 
   @Override
@@ -75,8 +81,15 @@ public final class JdbcStudentRepository implements StudentRepository {
   }
 
   @Override
-  public void delete(int studentId) {
+  public void deleteAddedInError(int studentId) {
     changeExactlyOneStudent("delete student " + studentId, DELETE, studentId);
+  }
+
+  private Student changeOneStudentAndReturnIt(String purpose, String statement, Object newValue,
+      int studentId) {
+    return transactions.runInTransaction(purpose, sql ->
+        sql.queryOneRow(statement, TO_STUDENT, newValue, studentId)
+            .orElseThrow(() -> new RecordNotFoundException(RECORD_TYPE, studentId)));
   }
 
   private void changeExactlyOneStudent(String purpose, String statement, int studentId) {

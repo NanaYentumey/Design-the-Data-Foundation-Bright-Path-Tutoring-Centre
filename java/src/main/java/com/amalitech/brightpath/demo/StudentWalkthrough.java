@@ -1,8 +1,9 @@
 package com.amalitech.brightpath.demo;
 
 import com.amalitech.brightpath.error.ReferentialIntegrityException;
+import com.amalitech.brightpath.student.NewStudent;
 import com.amalitech.brightpath.student.Student;
-import com.amalitech.brightpath.student.StudentDetails;
+import com.amalitech.brightpath.student.StudentName;
 import com.amalitech.brightpath.student.StudentRepository;
 import java.util.List;
 
@@ -37,17 +38,18 @@ public final class StudentWalkthrough {
   }
 
   private void showCreateReadUpdateDelete(int guardianId) {
-    Student created = students.create(new StudentDetails("Aoife O'Brien", guardianId));
+    Student created =
+        students.create(new NewStudent(new StudentName("Aoife O'Brien"), guardianId));
     report.printLine("Created %s (the quote in the name is safe: it is a parameter)", created);
     report.printLine("Read it back: %s", students.findById(created.id()).orElseThrow());
-    StudentDetails renamed = new StudentDetails("Aoife O'Brien-Mensah", guardianId);
-    report.printLine("Updated: %s", students.update(created.id(), renamed));
-    students.delete(created.id());
+    StudentName newName = new StudentName("Aoife O'Brien-Mensah");
+    report.printLine("Updated: %s", students.rename(created.id(), newName));
+    students.deleteAddedInError(created.id());
     report.printLine("Deleted; finding it again gives %s", students.findById(created.id()));
   }
 
   private void showDeleteRefusedForStudentWithHistory(Student withHistory) {
     report.showExpectedRefusal("Delete " + withHistory.fullName() + ", who has sessions",
-        ReferentialIntegrityException.class, () -> students.delete(withHistory.id()));
+        ReferentialIntegrityException.class, () -> students.deleteAddedInError(withHistory.id()));
   }
 }

@@ -12,8 +12,9 @@ import com.amalitech.brightpath.error.RecordNotFoundException;
 import com.amalitech.brightpath.error.SessionFullException;
 import com.amalitech.brightpath.error.TutorDoubleBookedException;
 import com.amalitech.brightpath.student.JdbcStudentRepository;
+import com.amalitech.brightpath.student.NewStudent;
 import com.amalitech.brightpath.student.Student;
-import com.amalitech.brightpath.student.StudentDetails;
+import com.amalitech.brightpath.student.StudentName;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -99,7 +100,7 @@ class JdbcSessionRepositoryTest {
   @Test
   void book_refusesAStudentWithNoRateInForce() {
     Student newcomer = new JdbcStudentRepository(TestDatabase.createTransactions())
-        .create(new StudentDetails("No Rate Yet", 1));
+        .create(new NewStudent(new StudentName("No Rate Yet"), 1));
 
     assertThrows(MissingRateException.class,
         () -> sessions.book(Booking.createOneToOne(createAdjeiSlot(NEXT_MONTH), newcomer.id())));
