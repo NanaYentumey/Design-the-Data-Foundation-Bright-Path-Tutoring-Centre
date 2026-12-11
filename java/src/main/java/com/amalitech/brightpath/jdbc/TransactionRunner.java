@@ -39,7 +39,7 @@ public final class TransactionRunner implements Transactions {
       connection.setAutoCommit(false);
       return commitOrRollBack(connection, work);
     } catch (SQLException e) {
-      throw errors.translate(e, purpose);
+      throw errors.translateDatabaseError(e, purpose);
     }
   }
 

@@ -22,7 +22,7 @@ class SqlErrorTranslatorTest {
   @Test
   void doubleBookingRule_becomesTutorDoubleBooked() {
     DataAccessException translated =
-        translate(createServerError("23P01", "tutor_not_double_booked"));
+        translateBookingFailure(createServerError("23P01", "tutor_not_double_booked"));
 
     assertInstanceOf(TutorDoubleBookedException.class, translated);
   }
@@ -30,63 +30,63 @@ class SqlErrorTranslatorTest {
   @Test
   void otherExclusionConstraint_staysGeneric() {
     assertEquals(DataAccessException.class,
-        translate(createServerError("23P01", "some_other_rule")).getClass());
+        translateBookingFailure(createServerError("23P01", "some_other_rule")).getClass());
   }
 
   @Test
   void capacityRule_becomesSessionFull() {
     assertInstanceOf(SessionFullException.class,
-        translate(createServerError("23514", "session_within_capacity")));
+        translateBookingFailure(createServerError("23514", "session_within_capacity")));
   }
 
   @Test
   void otherCheckConstraint_staysGeneric() {
     assertEquals(DataAccessException.class,
-        translate(createServerError("23514", "student_full_name_check")).getClass());
+        translateBookingFailure(createServerError("23514", "student_full_name_check")).getClass());
   }
 
   @Test
   void rateRule_becomesMissingRate() {
     assertInstanceOf(MissingRateException.class,
-        translate(createServerError("23514", "booking_has_rate")));
+        translateBookingFailure(createServerError("23514", "booking_has_rate")));
   }
 
   @Test
   void guardianRule_becomesGuardianChangeRefused() {
     assertInstanceOf(GuardianChangeRefusedException.class,
-        translate(createServerError("23514", "student_guardian_fixed_once_booked")));
+        translateBookingFailure(createServerError("23514", "student_guardian_fixed_once_booked")));
   }
 
   @Test
   void foreignKeyViolation_becomesReferentialIntegrity() {
     assertInstanceOf(ReferentialIntegrityException.class,
-        translate(createServerError("23503", "student_guardian_id_fkey")));
+        translateBookingFailure(createServerError("23503", "student_guardian_id_fkey")));
   }
 
   @Test
   void restrictForeignKey_becomesReferentialIntegrity() {
     assertInstanceOf(ReferentialIntegrityException.class,
-        translate(createServerError("23001", "student_rate_student_id_fkey")));
+        translateBookingFailure(createServerError("23001", "student_rate_student_id_fkey")));
   }
 
   @Test
   void restrictWithoutAConstraint_staysGeneric() {
     assertEquals(DataAccessException.class,
-        translate(createServerError("23001", null)).getClass());
+        translateBookingFailure(createServerError("23001", null)).getClass());
   }
 
   @Test
   void errorWithoutServerDetail_staysGeneric() {
     PSQLException noDetail = new PSQLException("connection lost", PSQLState.CONNECTION_FAILURE);
 
-    assertEquals(DataAccessException.class, translate(noDetail).getClass());
+    assertEquals(DataAccessException.class, translateBookingFailure(noDetail).getClass());
   }
 
   @Test
   void nonPostgresError_staysGenericAndKeepsItsCause() {
     SQLException failure = new SQLException("driver problem", "23P01");
 
-    DataAccessException translated = translate(failure);
+    DataAccessException translated = translateBookingFailure(failure);
 
     assertEquals(DataAccessException.class, translated.getClass());
     assertSame(failure, translated.getCause());
@@ -94,13 +94,13 @@ class SqlErrorTranslatorTest {
 
   @Test
   void message_saysWhatWasBeingAttempted() {
-    DataAccessException translated = translate(new SQLException("boom"));
+    DataAccessException translated = translateBookingFailure(new SQLException("boom"));
 
     assertTrue(translated.getMessage().startsWith("Could not book a session: boom"));
   }
 
-  private static DataAccessException translate(SQLException failure) {
-    return new SqlErrorTranslator().translate(failure, "book a session");
+  private static DataAccessException translateBookingFailure(SQLException failure) {
+    return new SqlErrorTranslator().translateDatabaseError(failure, "book a session");
   }
 
   private static PSQLException createServerError(String sqlState, String constraint) {

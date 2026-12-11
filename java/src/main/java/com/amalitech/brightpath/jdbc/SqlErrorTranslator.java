@@ -33,7 +33,7 @@ public final class SqlErrorTranslator {
       new Rule(CHECK_VIOLATION, "booking_has_rate"::equals, MissingRateException::new),
       new Rule(CHECK_VIOLATION, "student_guardian_fixed_once_booked"::equals,
           GuardianChangeRefusedException::new),
-      new Rule(FOREIGN_KEY_VIOLATION, constraint -> true, ReferentialIntegrityException::new),
+      new Rule(FOREIGN_KEY_VIOLATION, anyConstraint -> true, ReferentialIntegrityException::new),
       new Rule(RESTRICT_VIOLATION, Objects::nonNull, ReferentialIntegrityException::new));
 
   /**
@@ -44,13 +44,13 @@ public final class SqlErrorTranslator {
    * @return an exception that names the broken rule when one is known, and keeps the original
    *     error as its cause
    */
-  public DataAccessException translate(SQLException failure, String purpose) {
+  public DataAccessException translateDatabaseError(SQLException failure, String purpose) {
     String message = "Could not " + purpose + ": " + failure.getMessage();
-    String constraint = readConstraintName(failure);
+    String constraintName = readConstraintName(failure);
     return RULES.stream()
-        .filter(rule -> rule.matches(failure.getSQLState(), constraint))
+        .filter(rule -> rule.matchesFailure(failure.getSQLState(), constraintName))
         .findFirst()
-        .map(rule -> rule.exception().apply(message, failure))
+        .map(rule -> rule.createException(message, failure))
         .orElseGet(() -> new DataAccessException(message, failure));
   }
 
@@ -62,14 +62,24 @@ public final class SqlErrorTranslator {
     return null;
   }
 
-  /** One database refusal and the exception that explains it to the caller. */
+  /**
+   * One database refusal and the exception that explains it to the caller.
+   *
+   * @param sqlState the SQLSTATE code the database reports
+   * @param acceptsConstraint whether a failed constraint's name belongs to this rule
+   * @param exceptionFactory makes the exception from a message and the original error
+   */
   private record Rule(
       String sqlState,
-      Predicate<String> constraint,
-      BiFunction<String, SQLException, DataAccessException> exception) {
+      Predicate<String> acceptsConstraint,
+      BiFunction<String, SQLException, DataAccessException> exceptionFactory) {
 
-    boolean matches(String failedSqlState, String failedConstraint) {
-      return sqlState.equals(failedSqlState) && constraint.test(failedConstraint);
+    boolean matchesFailure(String failedSqlState, String failedConstraintName) {
+      return sqlState.equals(failedSqlState) && acceptsConstraint.test(failedConstraintName);
+    }
+
+    DataAccessException createException(String message, SQLException failure) {
+      return exceptionFactory.apply(message, failure);
     }
   }
 }
