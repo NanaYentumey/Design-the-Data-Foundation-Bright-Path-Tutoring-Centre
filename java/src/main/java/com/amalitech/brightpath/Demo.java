@@ -1,9 +1,11 @@
 package com.amalitech.brightpath;
 
 import com.amalitech.brightpath.config.DatabaseSettings;
+import com.amalitech.brightpath.config.MissingSettingException;
 import com.amalitech.brightpath.demo.ConsoleReport;
 import com.amalitech.brightpath.demo.SessionWalkthrough;
 import com.amalitech.brightpath.demo.StudentWalkthrough;
+import com.amalitech.brightpath.error.BrightPathException;
 import com.amalitech.brightpath.jdbc.KnownErrorRules;
 import com.amalitech.brightpath.jdbc.SqlErrorTranslator;
 import com.amalitech.brightpath.jdbc.TransactionRunner;
@@ -13,6 +15,9 @@ import com.amalitech.brightpath.session.SessionRepository;
 import com.amalitech.brightpath.student.JdbcStudentRepository;
 import com.amalitech.brightpath.student.StudentRepository;
 import java.io.PrintStream;
+import java.lang.System.Logger;
+import java.lang.System.Logger.Level;
+import java.util.Objects;
 
 /**
  * Walks through the data-access layer against the seeded database: full create, read, update and
@@ -27,6 +32,9 @@ public final class Demo {
 
   /** The centre manager, the only staff member the seed creates. */
   private static final int CENTRE_MANAGER = 1;
+  /** The exit status when the demo cannot run or finish. */
+  private static final int EXIT_FAILED = 1;
+  private static final Logger logger = System.getLogger(Demo.class.getName());
 
   private final StudentWalkthrough studentWalkthrough;
   private final SessionWalkthrough sessionWalkthrough;
@@ -38,21 +46,30 @@ public final class Demo {
    * @param sessionWalkthrough the session section
    */
   public Demo(StudentWalkthrough studentWalkthrough, SessionWalkthrough sessionWalkthrough) {
-    this.studentWalkthrough = studentWalkthrough;
-    this.sessionWalkthrough = sessionWalkthrough;
+    this.studentWalkthrough = Objects.requireNonNull(studentWalkthrough, "studentWalkthrough");
+    this.sessionWalkthrough = Objects.requireNonNull(sessionWalkthrough, "sessionWalkthrough");
   }
 
   /**
    * Runs the demo. Needs the database variables described in the README.
    *
+   * <p>This is the program's one logging boundary: a missing setting or an unexpected database
+   * failure is logged here once, with its cause, and the program exits with status 1. Everything
+   * below it throws instead of logging.
+   *
    * @param args not used
    */
   public static void main(String[] args) {
-    DatabaseSettings settings = DatabaseSettings.readFromEnvironment(System.getenv());
-    Transactions transactions = new TransactionRunner(settings.createDataSource(),
-        () -> CENTRE_MANAGER, new SqlErrorTranslator(KnownErrorRules.ALL));
-    createDemo(new JdbcStudentRepository(transactions), new JdbcSessionRepository(transactions),
-        System.out).runWalkthrough();
+    try {
+      DatabaseSettings settings = DatabaseSettings.readFromEnvironment(System.getenv());
+      Transactions transactions = new TransactionRunner(settings.createDataSource(),
+          () -> CENTRE_MANAGER, new SqlErrorTranslator(KnownErrorRules.ALL));
+      createDemo(new JdbcStudentRepository(transactions), new JdbcSessionRepository(transactions),
+          System.out).runWalkthrough();
+    } catch (MissingSettingException | BrightPathException failure) {
+      logger.log(Level.ERROR, "The demo stopped: " + failure.getMessage(), failure);
+      System.exit(EXIT_FAILED);
+    }
   }
 
   /**

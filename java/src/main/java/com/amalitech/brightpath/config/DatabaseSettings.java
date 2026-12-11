@@ -1,6 +1,7 @@
 package com.amalitech.brightpath.config;
 
 import java.util.Map;
+import java.util.Objects;
 import javax.sql.DataSource;
 import org.postgresql.ds.PGSimpleDataSource;
 
@@ -22,12 +23,19 @@ public record DatabaseSettings(String url, String user, String password) {
   public static final String PASSWORD_VARIABLE = "BRIGHTPATH_DB_PASSWORD";
   private static final String SCHEMA = "brightpath";
 
+  /** Refuses missing settings; the password may be empty, but not missing. */
+  public DatabaseSettings {
+    Objects.requireNonNull(url, "url");
+    Objects.requireNonNull(user, "user");
+    Objects.requireNonNull(password, "password");
+  }
+
   /**
    * Reads the settings from environment variables.
    *
    * @param environment the variables to read, usually {@code System.getenv()}
    * @return the settings
-   * @throws IllegalStateException if the URL or user variable is missing or blank
+   * @throws MissingSettingException if the URL or user variable is missing or blank
    */
   public static DatabaseSettings readFromEnvironment(Map<String, String> environment) {
     return new DatabaseSettings(
@@ -55,8 +63,7 @@ public record DatabaseSettings(String url, String user, String password) {
   private static String readRequiredVariable(Map<String, String> environment, String name) {
     String value = environment.get(name);
     if (value == null || value.isBlank()) {
-      throw new IllegalStateException(
-          "Set the environment variable " + name + " (see README: running the Java layer)");
+      throw new MissingSettingException(name);
     }
     return value;
   }

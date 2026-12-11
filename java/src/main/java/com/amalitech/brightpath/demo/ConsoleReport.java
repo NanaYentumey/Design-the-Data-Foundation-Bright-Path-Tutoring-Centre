@@ -2,6 +2,7 @@ package com.amalitech.brightpath.demo;
 
 import com.amalitech.brightpath.error.RuleViolationException;
 import java.io.PrintStream;
+import java.util.Objects;
 
 /**
  * Prints the walkthrough: section headings, lines, and the outcome of each action the database is
@@ -17,7 +18,7 @@ public final class ConsoleReport {
    * @param out where the walkthrough is printed
    */
   public ConsoleReport(PrintStream out) {
-    this.out = out;
+    this.out = Objects.requireNonNull(out, "out");
   }
 
   /** Prints a section heading after a blank line. */
@@ -47,6 +48,8 @@ public final class ConsoleReport {
    */
   public void showExpectedRefusal(String description,
       Class<? extends RuleViolationException> expected, Runnable action) {
+    Objects.requireNonNull(expected, "expected");
+    Objects.requireNonNull(action, "action");
     try {
       action.run();
       printLine("UNEXPECTED: \"%s\" was allowed", description);

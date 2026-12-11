@@ -6,6 +6,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -24,7 +25,7 @@ public final class Sql {
    * @param connection the transaction's connection
    */
   Sql(Connection connection) {
-    this.connection = connection;
+    this.connection = Objects.requireNonNull(connection, "connection");
   }
 
   /**
@@ -36,6 +37,7 @@ public final class Sql {
    * @throws SQLException if the database refuses the statement
    */
   public int changeRows(String statement, Object... values) throws SQLException {
+    Objects.requireNonNull(statement, "statement");
     try (PreparedStatement prepared = connection.prepareStatement(statement)) {
       bindPlaceholderValues(prepared, values);
       return prepared.executeUpdate();
@@ -69,6 +71,8 @@ public final class Sql {
    */
   public <T> List<T> queryAllRows(String query, RowMapper<T> mapper, Object... values)
       throws SQLException {
+    Objects.requireNonNull(query, "query");
+    Objects.requireNonNull(mapper, "mapper");
     try (PreparedStatement prepared = connection.prepareStatement(query)) {
       bindPlaceholderValues(prepared, values);
       try (ResultSet rows = prepared.executeQuery()) {

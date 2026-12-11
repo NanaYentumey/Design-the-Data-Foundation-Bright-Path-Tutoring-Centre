@@ -1,6 +1,7 @@
 package com.amalitech.brightpath.session;
 
 import java.time.LocalDateTime;
+import java.util.Objects;
 
 /**
  * The columns of a new session row: a fresh booking, or the session that replaces a rescheduled
@@ -11,6 +12,11 @@ import java.time.LocalDateTime;
  * @param replacesSessionId the session it replaces, or {@code null} for a fresh booking
  */
 record NewSession(Slot slot, int capacity, Integer replacesSessionId) {
+
+  /** Refuses a new session without a slot. */
+  NewSession {
+    Objects.requireNonNull(slot, "slot");
+  }
 
   /** Returns the row for a fresh booking. */
   static NewSession createFor(Booking booking) {

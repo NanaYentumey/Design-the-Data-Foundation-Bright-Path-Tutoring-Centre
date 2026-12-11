@@ -34,16 +34,29 @@ class DatabaseSettingsTest {
 
   @Test
   void readFromEnvironment_namesTheMissingVariable() {
-    IllegalStateException missing = assertThrows(IllegalStateException.class,
+    MissingSettingException missing = assertThrows(MissingSettingException.class,
         () -> DatabaseSettings.readFromEnvironment(Map.of(DatabaseSettings.USER_VARIABLE, "x")));
 
-    assertTrue(missing.getMessage().contains(DatabaseSettings.URL_VARIABLE));
+    assertEquals("Set the environment variable BRIGHTPATH_DB_URL"
+        + " (see README: running the Java layer)", missing.getMessage());
   }
 
   @Test
   void readFromEnvironment_refusesABlankVariable() {
-    assertThrows(IllegalStateException.class, () -> DatabaseSettings.readFromEnvironment(Map.of(
-        DatabaseSettings.URL_VARIABLE, URL, DatabaseSettings.USER_VARIABLE, " ")));
+    MissingSettingException missing = assertThrows(MissingSettingException.class,
+        () -> DatabaseSettings.readFromEnvironment(Map.of(
+            DatabaseSettings.URL_VARIABLE, URL, DatabaseSettings.USER_VARIABLE, " ")));
+
+    assertEquals("Set the environment variable BRIGHTPATH_DB_USER"
+        + " (see README: running the Java layer)", missing.getMessage());
+  }
+
+  @Test
+  void databaseSettings_refusesAMissingPassword() {
+    NullPointerException refused = assertThrows(NullPointerException.class,
+        () -> new DatabaseSettings(URL, "brightpath", null));
+
+    assertEquals("password", refused.getMessage());
   }
 
   @Test

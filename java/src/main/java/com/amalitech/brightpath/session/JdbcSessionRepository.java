@@ -3,6 +3,7 @@ package com.amalitech.brightpath.session;
 import com.amalitech.brightpath.jdbc.Transactions;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -22,11 +23,12 @@ public final class JdbcSessionRepository implements SessionRepository {
    * @param transactions runs each operation in its own transaction
    */
   public JdbcSessionRepository(Transactions transactions) {
-    this.transactions = transactions;
+    this.transactions = Objects.requireNonNull(transactions, "transactions");
   }
 
   @Override
   public Session book(Booking booking) {
+    Objects.requireNonNull(booking, "booking");
     return runInSessionTransaction("book a session", statements -> {
       int sessionId = statements.insertSession(NewSession.createFor(booking));
       for (int studentId : booking.studentIds()) {
@@ -44,6 +46,7 @@ public final class JdbcSessionRepository implements SessionRepository {
 
   @Override
   public Session reschedule(int sessionId, LocalDateTime newStart) {
+    Objects.requireNonNull(newStart, "newStart");
     return runInSessionTransaction("reschedule session " + sessionId, statements -> {
       Session old = statements.loadAndLock(sessionId);
       old.checkCanBeRescheduled();
@@ -66,6 +69,7 @@ public final class JdbcSessionRepository implements SessionRepository {
 
   @Override
   public Session recordAttendance(int sessionId, Participant update) {
+    Objects.requireNonNull(update, "update");
     return runInSessionTransaction("record attendance for session " + sessionId, statements -> {
       statements.loadAndLock(sessionId).checkCanRecord(update.attendance());
       statements.setAttendance(sessionId, update);

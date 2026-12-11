@@ -2,6 +2,7 @@ package com.amalitech.brightpath.jdbc;
 
 import com.amalitech.brightpath.error.RuleViolationException;
 import java.sql.SQLException;
+import java.util.Objects;
 import java.util.function.BiFunction;
 import java.util.function.Predicate;
 
@@ -16,6 +17,13 @@ public record ErrorRule(
     String sqlState,
     Predicate<String> acceptsConstraint,
     BiFunction<String, SQLException, RuleViolationException> exceptionFactory) {
+
+  /** Refuses a rule with a missing part. */
+  public ErrorRule {
+    Objects.requireNonNull(sqlState, "sqlState");
+    Objects.requireNonNull(acceptsConstraint, "acceptsConstraint");
+    Objects.requireNonNull(exceptionFactory, "exceptionFactory");
+  }
 
   /**
    * Returns whether a failure is this rule.

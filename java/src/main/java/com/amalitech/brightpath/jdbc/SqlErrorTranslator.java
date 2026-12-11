@@ -4,6 +4,7 @@ import com.amalitech.brightpath.error.BrightPathException;
 import com.amalitech.brightpath.error.DataAccessException;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Objects;
 import org.postgresql.util.PSQLException;
 import org.postgresql.util.ServerErrorMessage;
 
@@ -22,7 +23,7 @@ public final class SqlErrorTranslator {
    * @param rules the refusals to recognise, most specific first
    */
   public SqlErrorTranslator(List<ErrorRule> rules) {
-    this.rules = List.copyOf(rules);
+    this.rules = List.copyOf(Objects.requireNonNull(rules, "rules"));
   }
 
   /**

@@ -1,6 +1,7 @@
 package com.amalitech.brightpath.session;
 
 import java.util.List;
+import java.util.Objects;
 
 /**
  * A request to book students into a new session.
@@ -15,15 +16,15 @@ public record Booking(Slot slot, int capacity, List<Integer> studentIds) {
 
   /** Checks the booking and keeps its own copy of the student list. */
   public Booking {
-    if (slot == null) {
-      throw new IllegalArgumentException("A booking needs a slot");
-    }
+    Objects.requireNonNull(slot, "slot");
+    Objects.requireNonNull(studentIds, "studentIds");
     if (capacity < ONE_TO_ONE) {
       throw new IllegalArgumentException("A session must hold at least one student");
     }
-    if (studentIds == null || studentIds.isEmpty()) {
+    if (studentIds.isEmpty()) {
       throw new IllegalArgumentException("A booking needs at least one student");
     }
+    studentIds.forEach(studentId -> Objects.requireNonNull(studentId, "studentIds element"));
     studentIds = List.copyOf(studentIds);
   }
 

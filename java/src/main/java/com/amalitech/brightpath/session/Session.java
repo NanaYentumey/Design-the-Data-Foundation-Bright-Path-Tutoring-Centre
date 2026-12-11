@@ -2,6 +2,7 @@ package com.amalitech.brightpath.session;
 
 import com.amalitech.brightpath.error.InvalidSessionChangeException;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -25,9 +26,11 @@ public record Session(
     Integer rescheduledFromId,
     List<Participant> participants) {
 
-  /** Keeps the session's own copy of the participant list. */
+  /** Refuses a missing slot, status or participant list, and keeps its own copy of the list. */
   public Session {
-    participants = List.copyOf(participants);
+    Objects.requireNonNull(slot, "slot");
+    Objects.requireNonNull(status, "status");
+    participants = List.copyOf(Objects.requireNonNull(participants, "participants"));
   }
 
   /** Returns the session this one replaced, if it is a reschedule. */
@@ -42,6 +45,7 @@ public record Session(
    * @throws InvalidSessionChangeException if the session is not scheduled
    */
   public void checkCanMoveTo(SessionStatus target) {
+    Objects.requireNonNull(target, "target");
     requireScheduled(target.formatForSentence());
   }
 

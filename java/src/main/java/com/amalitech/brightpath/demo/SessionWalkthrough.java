@@ -10,6 +10,7 @@ import com.amalitech.brightpath.session.Session;
 import com.amalitech.brightpath.session.SessionRepository;
 import com.amalitech.brightpath.session.Slot;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Shows the double-booking rule being enforced, then a session's whole life: booked,
@@ -38,8 +39,8 @@ public final class SessionWalkthrough {
    * @param report where the walkthrough is printed
    */
   public SessionWalkthrough(SessionRepository sessions, ConsoleReport report) {
-    this.sessions = sessions;
-    this.report = report;
+    this.sessions = Objects.requireNonNull(sessions, "sessions");
+    this.report = Objects.requireNonNull(report, "report");
   }
 
   /**

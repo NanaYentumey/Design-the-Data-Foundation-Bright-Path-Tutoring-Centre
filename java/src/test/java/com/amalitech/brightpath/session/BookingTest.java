@@ -8,7 +8,6 @@ import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class BookingTest {
@@ -20,13 +19,20 @@ class BookingTest {
 
   @Test
   void slot_refusesAMissingStartTime() {
-    assertThrows(IllegalArgumentException.class, () -> new Slot(1, 1, null, ONE_HOUR));
+    NullPointerException refused =
+        assertThrows(NullPointerException.class, () -> new Slot(1, 1, null, ONE_HOUR));
+
+    assertEquals("startsAt", refused.getMessage());
   }
 
   @ParameterizedTest
   @ValueSource(ints = {0, -1, Slot.MAX_DURATION_MINUTES + 1})
   void slot_refusesALengthOutsideOneMinuteToAWorkingDay(int minutes) {
-    assertThrows(IllegalArgumentException.class, () -> new Slot(1, 1, START, minutes));
+    IllegalArgumentException refused =
+        assertThrows(IllegalArgumentException.class, () -> new Slot(1, 1, START, minutes));
+
+    assertEquals("A slot must last between 1 and " + Slot.MAX_DURATION_MINUTES + " minutes",
+        refused.getMessage());
   }
 
   @Test
@@ -43,18 +49,45 @@ class BookingTest {
 
   @Test
   void booking_refusesAMissingSlot() {
-    assertThrows(IllegalArgumentException.class, () -> new Booking(null, 1, List.of(STUDENT)));
+    NullPointerException refused =
+        assertThrows(NullPointerException.class, () -> new Booking(null, 1, List.of(STUDENT)));
+
+    assertEquals("slot", refused.getMessage());
   }
 
   @Test
   void booking_refusesACapacityBelowOne() {
-    assertThrows(IllegalArgumentException.class, () -> new Booking(SLOT, 0, List.of(STUDENT)));
+    IllegalArgumentException refused =
+        assertThrows(IllegalArgumentException.class, () -> new Booking(SLOT, 0, List.of(STUDENT)));
+
+    assertEquals("A session must hold at least one student", refused.getMessage());
   }
 
-  @ParameterizedTest
-  @NullAndEmptySource
-  void booking_refusesNoStudents(List<Integer> studentIds) {
-    assertThrows(IllegalArgumentException.class, () -> new Booking(SLOT, 1, studentIds));
+  @Test
+  void booking_refusesNoStudents() {
+    IllegalArgumentException refused =
+        assertThrows(IllegalArgumentException.class, () -> new Booking(SLOT, 1, List.of()));
+
+    assertEquals("A booking needs at least one student", refused.getMessage());
+  }
+
+  @Test
+  void booking_refusesAMissingStudentList() {
+    NullPointerException refused =
+        assertThrows(NullPointerException.class, () -> new Booking(SLOT, 1, null));
+
+    assertEquals("studentIds", refused.getMessage());
+  }
+
+  @Test
+  void booking_refusesAMissingStudent() {
+    List<Integer> withAGap = new ArrayList<>(List.of(STUDENT));
+    withAGap.add(null);
+
+    NullPointerException refused =
+        assertThrows(NullPointerException.class, () -> new Booking(SLOT, 2, withAGap));
+
+    assertEquals("studentIds element", refused.getMessage());
   }
 
   @Test

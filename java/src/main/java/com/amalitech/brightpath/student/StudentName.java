@@ -1,5 +1,7 @@
 package com.amalitech.brightpath.student;
 
+import java.util.Objects;
+
 /**
  * A student's full name, checked once here wherever a name enters the system.
  *
@@ -9,7 +11,8 @@ public record StudentName(String value) {
 
   /** Refuses a missing or blank name before it reaches the database. */
   public StudentName {
-    if (value == null || value.isBlank()) {
+    Objects.requireNonNull(value, "name");
+    if (value.isBlank()) {
       throw new IllegalArgumentException("A student needs a name");
     }
   }

@@ -4,6 +4,7 @@ import com.amalitech.brightpath.error.RecordNotFoundException;
 import com.amalitech.brightpath.jdbc.RowMapper;
 import com.amalitech.brightpath.jdbc.Transactions;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -41,11 +42,12 @@ public final class JdbcStudentRepository implements StudentRepository {
    * @param transactions runs each operation in its own transaction
    */
   public JdbcStudentRepository(Transactions transactions) {
-    this.transactions = transactions;
+    this.transactions = Objects.requireNonNull(transactions, "transactions");
   }
 
   @Override
   public Student create(NewStudent student) {
+    Objects.requireNonNull(student, "student");
     return transactions.runInTransaction("add student " + student.name().value(), sql ->
         sql.queryOneRow(INSERT, TO_STUDENT, student.name().value(), student.guardianId())
             .orElseThrow(() -> new IllegalStateException("INSERT returned no student row")));
@@ -65,6 +67,7 @@ public final class JdbcStudentRepository implements StudentRepository {
 
   @Override
   public Student rename(int studentId, StudentName newName) {
+    Objects.requireNonNull(newName, "newName");
     return changeOneStudentAndReturnIt("rename student " + studentId, RENAME, newName.value(),
         studentId);
   }

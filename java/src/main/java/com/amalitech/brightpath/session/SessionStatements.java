@@ -6,6 +6,7 @@ import com.amalitech.brightpath.jdbc.Sql;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -58,7 +59,7 @@ final class SessionStatements {
   private final Sql sql;
 
   SessionStatements(Sql sql) {
-    this.sql = sql;
+    this.sql = Objects.requireNonNull(sql, "sql");
   }
 
   /** Inserts a session row and returns its new id. */

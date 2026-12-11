@@ -1,5 +1,7 @@
 package com.amalitech.brightpath.student;
 
+import java.util.Objects;
+
 /**
  * A student to add.
  *
@@ -10,8 +12,6 @@ public record NewStudent(StudentName name, int guardianId) {
 
   /** Refuses a student without a name. */
   public NewStudent {
-    if (name == null) {
-      throw new IllegalArgumentException("A new student needs a name");
-    }
+    Objects.requireNonNull(name, "name");
   }
 }

@@ -1,6 +1,7 @@
 package com.amalitech.brightpath.session;
 
 import java.time.LocalDateTime;
+import java.util.Objects;
 
 /**
  * A tutor's time for one subject.
@@ -17,9 +18,7 @@ public record Slot(int tutorId, int subjectId, LocalDateTime startsAt, int durat
 
   /** Checks the slot before it reaches the database. */
   public Slot {
-    if (startsAt == null) {
-      throw new IllegalArgumentException("A slot needs a start time");
-    }
+    Objects.requireNonNull(startsAt, "startsAt");
     if (durationMinutes <= 0 || durationMinutes > MAX_DURATION_MINUTES) {
       throw new IllegalArgumentException(
           "A slot must last between 1 and " + MAX_DURATION_MINUTES + " minutes");

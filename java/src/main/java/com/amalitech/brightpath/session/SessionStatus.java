@@ -1,6 +1,7 @@
 package com.amalitech.brightpath.session;
 
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -25,7 +26,7 @@ public enum SessionStatus {
 
   /** Returns whether this attendance can be recorded for a session in this state. */
   public boolean allowsRecording(Attendance attendance) {
-    return recordableAttendance.contains(attendance);
+    return recordableAttendance.contains(Objects.requireNonNull(attendance, "attendance"));
   }
 
   /** Returns the state's name as it reads in a sentence, for example "cancelled". */

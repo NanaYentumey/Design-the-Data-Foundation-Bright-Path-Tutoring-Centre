@@ -6,6 +6,7 @@ import com.amalitech.brightpath.student.Student;
 import com.amalitech.brightpath.student.StudentName;
 import com.amalitech.brightpath.student.StudentRepository;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Shows create, read, update and delete for students, including a name with a quote in it, and
@@ -23,8 +24,8 @@ public final class StudentWalkthrough {
    * @param report where the walkthrough is printed
    */
   public StudentWalkthrough(StudentRepository students, ConsoleReport report) {
-    this.students = students;
-    this.report = report;
+    this.students = Objects.requireNonNull(students, "students");
+    this.report = Objects.requireNonNull(report, "report");
   }
 
   /** Runs the student section. It removes the student it adds, so it can be run again. */

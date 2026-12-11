@@ -2,6 +2,7 @@ package com.amalitech.brightpath.jdbc;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.Objects;
 import javax.sql.DataSource;
 
 /**
@@ -28,13 +29,15 @@ public final class TransactionRunner implements Transactions {
    */
   public TransactionRunner(DataSource dataSource, CurrentStaff currentStaff,
       SqlErrorTranslator errors) {
-    this.dataSource = dataSource;
-    this.currentStaff = currentStaff;
-    this.errors = errors;
+    this.dataSource = Objects.requireNonNull(dataSource, "dataSource");
+    this.currentStaff = Objects.requireNonNull(currentStaff, "currentStaff");
+    this.errors = Objects.requireNonNull(errors, "errors");
   }
 
   @Override
   public <T> T runInTransaction(String purpose, SqlWork<T> work) {
+    Objects.requireNonNull(purpose, "purpose");
+    Objects.requireNonNull(work, "work");
     try (Connection connection = dataSource.getConnection()) {
       connection.setAutoCommit(false);
       return commitOrRollBack(connection, work);
