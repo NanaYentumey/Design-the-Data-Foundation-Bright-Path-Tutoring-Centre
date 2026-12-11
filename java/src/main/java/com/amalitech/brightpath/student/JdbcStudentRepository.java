@@ -46,26 +46,26 @@ public final class JdbcStudentRepository implements StudentRepository {
   @Override
   public Student create(StudentDetails details) {
     return transactions.runInTransaction("add student " + details.fullName(), sql ->
-        sql.queryOne(INSERT, TO_STUDENT, details.fullName(), details.guardianId())
+        sql.queryOneRow(INSERT, TO_STUDENT, details.fullName(), details.guardianId())
             .orElseThrow(() -> new IllegalStateException("INSERT returned no student row")));
   }
 
   @Override
   public Optional<Student> findById(int studentId) {
     return transactions.runInTransaction("find student " + studentId,
-        sql -> sql.queryOne(SELECT_BY_ID, TO_STUDENT, studentId));
+        sql -> sql.queryOneRow(SELECT_BY_ID, TO_STUDENT, studentId));
   }
 
   @Override
   public List<Student> findAll() {
     return transactions.runInTransaction("list students",
-        sql -> sql.queryList(SELECT_ALL, TO_STUDENT));
+        sql -> sql.queryAllRows(SELECT_ALL, TO_STUDENT));
   }
 
   @Override
   public Student update(int studentId, StudentDetails details) {
     return transactions.runInTransaction("update student " + studentId, sql ->
-        sql.queryOne(UPDATE, TO_STUDENT, details.fullName(), details.guardianId(), studentId)
+        sql.queryOneRow(UPDATE, TO_STUDENT, details.fullName(), details.guardianId(), studentId)
             .orElseThrow(() -> new RecordNotFoundException(RECORD_TYPE, studentId)));
   }
 
@@ -81,7 +81,7 @@ public final class JdbcStudentRepository implements StudentRepository {
 
   private void changeExactlyOneStudent(String purpose, String statement, int studentId) {
     transactions.runInTransaction(purpose, sql -> {
-      if (sql.update(statement, studentId) == 0) {
+      if (sql.changeRows(statement, studentId) == 0) {
         throw new RecordNotFoundException(RECORD_TYPE, studentId);
       }
       return null;

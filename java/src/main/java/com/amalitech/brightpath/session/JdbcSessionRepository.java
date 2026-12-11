@@ -28,18 +28,18 @@ public final class JdbcSessionRepository implements SessionRepository {
   @Override
   public Session book(Booking booking) {
     return runInSessionTransaction("book a session", statements -> {
-      int sessionId = statements.insert(NewSession.createFor(booking));
+      int sessionId = statements.insertSession(NewSession.createFor(booking));
       for (int studentId : booking.studentIds()) {
         statements.addParticipant(sessionId, studentId);
       }
-      return statements.load(sessionId);
+      return statements.loadSession(sessionId);
     });
   }
 
   @Override
   public Optional<Session> findById(int sessionId) {
     return runInSessionTransaction("find session " + sessionId,
-        statements -> statements.find(sessionId));
+        statements -> statements.findSession(sessionId));
   }
 
   @Override
@@ -48,9 +48,9 @@ public final class JdbcSessionRepository implements SessionRepository {
       Session old = statements.loadAndLock(sessionId);
       old.checkCanBeRescheduled();
       statements.setStatus(sessionId, SessionStatus.RESCHEDULED);
-      int newSessionId = statements.insert(NewSession.createReplacement(old, newStart));
+      int newSessionId = statements.insertSession(NewSession.createReplacement(old, newStart));
       statements.copyActiveParticipants(sessionId, newSessionId);
-      return statements.load(newSessionId);
+      return statements.loadSession(newSessionId);
     });
   }
 
@@ -69,7 +69,7 @@ public final class JdbcSessionRepository implements SessionRepository {
     return runInSessionTransaction("record attendance for session " + sessionId, statements -> {
       statements.loadAndLock(sessionId).checkCanRecord(update.attendance());
       statements.setAttendance(sessionId, update);
-      return statements.load(sessionId);
+      return statements.loadSession(sessionId);
     });
   }
 
@@ -77,7 +77,7 @@ public final class JdbcSessionRepository implements SessionRepository {
   public void deleteBookingMadeInError(int sessionId) {
     runInSessionTransaction("remove session " + sessionId, statements -> {
       statements.loadAndLock(sessionId).checkCanBeRemoved();
-      statements.delete(sessionId);
+      statements.deleteSession(sessionId);
       return null;
     });
   }
@@ -87,7 +87,7 @@ public final class JdbcSessionRepository implements SessionRepository {
     return runInSessionTransaction(purpose, statements -> {
       statements.loadAndLock(sessionId).checkCanMoveTo(target);
       statements.setStatus(sessionId, target);
-      return statements.load(sessionId);
+      return statements.loadSession(sessionId);
     });
   }
 

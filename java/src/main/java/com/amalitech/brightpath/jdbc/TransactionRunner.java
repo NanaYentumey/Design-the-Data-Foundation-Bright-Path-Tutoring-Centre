@@ -57,7 +57,7 @@ public final class TransactionRunner implements Transactions {
   }
 
   private void identifyStaff(Sql sql) throws SQLException {
-    sql.queryOne(IDENTIFY_STAFF, row -> row.getString(1),
+    sql.queryOneRow(IDENTIFY_STAFF, row -> row.getString(1),
         Integer.toString(currentStaff.staffId()));
   }
 

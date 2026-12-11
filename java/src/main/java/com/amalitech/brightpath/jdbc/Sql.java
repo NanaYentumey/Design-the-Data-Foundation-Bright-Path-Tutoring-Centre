@@ -35,9 +35,9 @@ public final class Sql {
    * @return how many rows it changed
    * @throws SQLException if the database refuses the statement
    */
-  public int update(String statement, Object... values) throws SQLException {
+  public int changeRows(String statement, Object... values) throws SQLException {
     try (PreparedStatement prepared = connection.prepareStatement(statement)) {
-      bind(prepared, values);
+      bindPlaceholderValues(prepared, values);
       return prepared.executeUpdate();
     }
   }
@@ -52,9 +52,9 @@ public final class Sql {
    * @return the mapped row, or an empty result if there is none
    * @throws SQLException if the database refuses the query
    */
-  public <T> Optional<T> queryOne(String query, RowMapper<T> mapper, Object... values)
+  public <T> Optional<T> queryOneRow(String query, RowMapper<T> mapper, Object... values)
       throws SQLException {
-    return queryList(query, mapper, values).stream().findFirst();
+    return queryAllRows(query, mapper, values).stream().findFirst();
   }
 
   /**
@@ -67,10 +67,10 @@ public final class Sql {
    * @return the mapped rows
    * @throws SQLException if the database refuses the query
    */
-  public <T> List<T> queryList(String query, RowMapper<T> mapper, Object... values)
+  public <T> List<T> queryAllRows(String query, RowMapper<T> mapper, Object... values)
       throws SQLException {
     try (PreparedStatement prepared = connection.prepareStatement(query)) {
-      bind(prepared, values);
+      bindPlaceholderValues(prepared, values);
       try (ResultSet rows = prepared.executeQuery()) {
         List<T> mapped = new ArrayList<>();
         while (rows.next()) {
@@ -81,7 +81,8 @@ public final class Sql {
     }
   }
 
-  private void bind(PreparedStatement prepared, Object... values) throws SQLException {
+  private void bindPlaceholderValues(PreparedStatement prepared, Object... values)
+      throws SQLException {
     for (int i = 0; i < values.length; i++) {
       prepared.setObject(i + 1, values[i]);
     }

@@ -33,7 +33,7 @@ class TransactionRunnerTest {
   @Test
   void runInTransaction_commitsWorkThatSucceeds() {
     TestDatabase.createTransactions().runInTransaction("add a subject",
-        sql -> sql.update(ADD_SUBJECT, "Art"));
+        sql -> sql.changeRows(ADD_SUBJECT, "Art"));
 
     assertEquals(1, TestDatabase.queryNumber(COUNT_ART));
   }
@@ -44,7 +44,7 @@ class TransactionRunnerTest {
 
     IllegalStateException thrown = assertThrows(IllegalStateException.class,
         () -> TestDatabase.createTransactions().runInTransaction("add a subject", sql -> {
-          sql.update(ADD_SUBJECT, "Art");
+          sql.changeRows(ADD_SUBJECT, "Art");
           throw failure;
         }));
 
@@ -58,7 +58,7 @@ class TransactionRunnerTest {
         () -> UNKNOWN_STAFF, new SqlErrorTranslator());
 
     assertThrows(ReferentialIntegrityException.class, () -> unknownStaff.runInTransaction(
-        "cancel a session", sql -> sql.update(CANCEL_SESSION, SEEDED_SESSION)));
+        "cancel a session", sql -> sql.changeRows(CANCEL_SESSION, SEEDED_SESSION)));
   }
 
   @Test

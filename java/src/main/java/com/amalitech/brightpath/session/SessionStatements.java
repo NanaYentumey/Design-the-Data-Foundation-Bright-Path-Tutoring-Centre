@@ -62,30 +62,30 @@ final class SessionStatements {
   }
 
   /** Inserts a session row and returns its new id. */
-  int insert(NewSession session) throws SQLException {
+  int insertSession(NewSession session) throws SQLException {
     Slot slot = session.slot();
-    return sql.queryOne(INSERT_SESSION, TO_SESSION_ID, slot.tutorId(), slot.subjectId(),
+    return sql.queryOneRow(INSERT_SESSION, TO_SESSION_ID, slot.tutorId(), slot.subjectId(),
             slot.startsAt(), slot.durationMinutes(), session.capacity(),
             session.replacesSessionId())
         .orElseThrow(() -> new IllegalStateException("INSERT returned no session id"));
   }
 
   void addParticipant(int sessionId, int studentId) throws SQLException {
-    sql.update(INSERT_PARTICIPANT, sessionId, studentId);
+    sql.changeRows(INSERT_PARTICIPANT, sessionId, studentId);
   }
 
   /** Books every student of one session who has not cancelled into another. */
   void copyActiveParticipants(int fromSessionId, int toSessionId) throws SQLException {
-    sql.update(COPY_ACTIVE_PARTICIPANTS, toSessionId, fromSessionId);
+    sql.changeRows(COPY_ACTIVE_PARTICIPANTS, toSessionId, fromSessionId);
   }
 
   void setStatus(int sessionId, SessionStatus status) throws SQLException {
-    sql.update(UPDATE_STATUS, status.name(), sessionId);
+    sql.changeRows(UPDATE_STATUS, status.name(), sessionId);
   }
 
   /** Records one student's attendance; the student must be booked into the session. */
   void setAttendance(int sessionId, Participant participant) throws SQLException {
-    int changed = sql.update(UPDATE_ATTENDANCE, participant.attendance().name(), sessionId,
+    int changed = sql.changeRows(UPDATE_ATTENDANCE, participant.attendance().name(), sessionId,
         participant.studentId());
     if (changed == 0) {
       throw new RecordNotFoundException(
@@ -93,17 +93,17 @@ final class SessionStatements {
     }
   }
 
-  void delete(int sessionId) throws SQLException {
-    sql.update(DELETE_SESSION, sessionId);
+  void deleteSession(int sessionId) throws SQLException {
+    sql.changeRows(DELETE_SESSION, sessionId);
   }
 
-  Optional<Session> find(int sessionId) throws SQLException {
+  Optional<Session> findSession(int sessionId) throws SQLException {
     return readSession(SELECT_SESSION, sessionId);
   }
 
   /** Returns the session, which must exist. */
-  Session load(int sessionId) throws SQLException {
-    return find(sessionId).orElseThrow(() -> createNotFoundError(sessionId));
+  Session loadSession(int sessionId) throws SQLException {
+    return findSession(sessionId).orElseThrow(() -> createNotFoundError(sessionId));
   }
 
   /** Returns the session and locks its row until the transaction ends. */
@@ -113,12 +113,12 @@ final class SessionStatements {
   }
 
   private Optional<Session> readSession(String query, int sessionId) throws SQLException {
-    Optional<SessionRow> row = sql.queryOne(query, TO_SESSION_ROW, sessionId);
+    Optional<SessionRow> row = sql.queryOneRow(query, TO_SESSION_ROW, sessionId);
     if (row.isEmpty()) {
       return Optional.empty();
     }
     return Optional.of(row.get().attachParticipants(
-        sql.queryList(SELECT_PARTICIPANTS, TO_PARTICIPANT, sessionId)));
+        sql.queryAllRows(SELECT_PARTICIPANTS, TO_PARTICIPANT, sessionId)));
   }
 
   private RecordNotFoundException createNotFoundError(int sessionId) {
