@@ -7,6 +7,7 @@ import com.amalitech.brightpath.jdbc.TransactionRunner;
 import com.amalitech.brightpath.jdbc.Transactions;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -26,12 +27,26 @@ public final class TestDatabase {
 
   /** The staff id of the centre manager, the only staff member the seed creates. */
   public static final int CENTRE_MANAGER = 1;
-  private static final Path SCRIPTS = Path.of("..", "db");
+  private static final Path SCRIPTS = locateDatabaseScripts();
   private static final List<String> BUILD_ORDER = List.of(
       "01_schema.sql", "02_audit.sql", "03_seed.sql", "04_billing_statement.sql");
   private static final DataSource DATA_SOURCE = readSettings().createDataSource();
 
   private TestDatabase() {}
+
+  /**
+   * Finds the repository's {@code db/} folder from where the compiled tests live
+   * ({@code java/target/test-classes}), so the tests work whatever folder they are started from.
+   */
+  private static Path locateDatabaseScripts() {
+    try {
+      Path testClasses =
+          Path.of(TestDatabase.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+      return testClasses.resolve("../../../db").normalize();
+    } catch (URISyntaxException e) {
+      throw new IllegalStateException("Could not locate the compiled test classes", e);
+    }
+  }
 
   /** Drops and rebuilds the schema with the seed data. */
   public static void resetToSeedData() {
